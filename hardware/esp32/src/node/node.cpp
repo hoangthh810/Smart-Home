@@ -2,6 +2,7 @@
 //   Env node_phong_bep (-D NODE_KITCHEN): thêm MQ-2 + còi · env node_phong_khach: chỉ DHT22, PIR, đèn, quạt
 //   Gửi sensors mỗi 2 giây, state khi thay đổi (retained) · nhận cmd (web) và config (cài đặt nhà)
 //   Auto (PIR) và cảnh báo gas chạy ngay trên node → mất WiFi/Pi vẫn bật còi, giữ nguyên đèn/quạt
+//   Nút tại chỗ: ĐÈN D19, QUẠT D18, CHẾ ĐỘ TX2 (GPIO17) – trạng thái đổi bằng nút cũng gửi state lên web như lệnh từ web
 //   Chân: xem hardware/so-do-node-phong-bep.html, so-do-node-phong-khach.html (2 phòng cùng chân)
 //   WiFi, ID nhà, Pi: giữ nút SET 5 giây → cài qua trình duyệt trên máy tính/điện thoại (portal.h); include/secrets.h chỉ là giá trị mặc định
 #include <Arduino.h>
@@ -52,7 +53,8 @@ const int MQ2_PIN = 34;     // chỉ phòng bếp
 const int FAN_PIN = 26;    // relay 1
 const int LIGHT_PIN = 25;  // relay 2
 const int BUZZER_PIN = 23;  // chỉ phòng bếp
-const int SET_PIN = 32;  // nút duy nhất: bấm = đổi ID node, giữ 5 giây = cài đặt mạng
+const int SET_PIN = 32;  // bấm = đổi ID node, giữ 5 giây = cài đặt mạng
+const int LIGHT_BTN_PIN = 19, FAN_BTN_PIN = 18, MODE_BTN_PIN = 17;  // 3 nút điều khiển tại chỗ (MODE = TX2)
 
 const unsigned long SENSOR_EVERY_MS = 2000;
 const unsigned long STATE_EVERY_MS = 30000;  // gửi lại state định kỳ phòng khi mất bản tin
@@ -106,7 +108,7 @@ struct Button {
     return false;
   }
 };
-Button setBtn{SET_PIN};
+Button setBtn{SET_PIN}, lightBtn{LIGHT_BTN_PIN}, fanBtn{FAN_BTN_PIN}, modeBtn{MODE_BTN_PIN};
 
 // ---------- Thiết bị ----------
 void applyOutputs() {
@@ -119,6 +121,13 @@ void setDevices(bool lightOn, bool fanOn) {
   if (light == lightOn && fan == fanOn) return;
   light = lightOn;
   fan = fanOn;
+  stateDirty = true;
+}
+
+void setMode(bool isAuto) {
+  autoMode = isAuto;
+  if (autoMode) lastMotion = millis();  // về Auto coi như vừa thấy người, không tắt ngay
+  prefs.putBool("auto", autoMode);
   stateDirty = true;
 }
 
@@ -170,9 +179,7 @@ void onMqtt(char *t, byte *payload, unsigned int len) {
   const char *mode = doc["mode"];
   const char *device = doc["device"];
   if (mode && (!strcmp(mode, "auto") || !strcmp(mode, "manual"))) {
-    autoMode = !strcmp(mode, "auto");
-    if (autoMode) lastMotion = millis();  // về Auto coi như vừa thấy người, không tắt ngay
-    prefs.putBool("auto", autoMode);
+    setMode(!strcmp(mode, "auto"));
     Serial.printf("Lenh: che do %s\n", mode);
   } else if (device && !autoMode && !gasAlarm) {  // đang Auto hoặc đang báo gas → bỏ qua lệnh bật/tắt
     bool v = doc["value"];
@@ -299,6 +306,24 @@ void handleButtons(unsigned long now) {
     setLong = false;
   }
   setWasDown = down;
+
+  // 3 nút điều khiển: Đèn/Quạt bấm khi đang Auto thì chuyển sang Thủ công; đang báo gas thì khoá
+  bool lightPressed = lightBtn.pressed(), fanPressed = fanBtn.pressed();
+  if (lightPressed || fanPressed) {
+    if (gasAlarm) {
+      showMsg("GAS: KHOA DK");
+    } else {
+      if (autoMode) setMode(false);
+      setDevices(light != lightPressed, fan != fanPressed);
+      showMsg(lightPressed ? (light ? "Nut: BAT den" : "Nut: TAT den") : (fan ? "Nut: BAT quat" : "Nut: TAT quat"));
+      Serial.printf("Nut: den %d, quat %d (thu cong)\n", light, fan);
+    }
+  }
+  if (modeBtn.pressed()) {
+    setMode(!autoMode);
+    showMsg(autoMode ? "Che do: TU DONG" : "Che do: THU CONG");
+    Serial.printf("Nut: che do %s\n", autoMode ? "auto" : "manual");
+  }
 }
 
 // ---------- LCD ----------
@@ -368,7 +393,7 @@ void setup() {
   }
   applyOutputs();
   pinMode(PIR_PIN, INPUT_PULLDOWN);
-  pinMode(SET_PIN, INPUT_PULLUP);
+  for (int p : {SET_PIN, LIGHT_BTN_PIN, FAN_BTN_PIN, MODE_BTN_PIN}) pinMode(p, INPUT_PULLUP);
 
   prefs.begin("node", false);
   nodeId = constrain(prefs.getInt("id", DEFAULT_ID), 1, MAX_ID);

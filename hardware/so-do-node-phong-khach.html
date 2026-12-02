@@ -82,7 +82,7 @@
 <body>
 <div class="wrap">
   <h1>Sơ đồ nối dây – Node phòng khách (ESP32)</h1>
-  <p class="sub">ESP32 NodeMCU LuaNode32 30 chân · DHT22 · BH1750 · PIR · INA219 · LCD1602 I2C · 2 relay 5V · Quạt mini · LED · 1 nút nhấn SET. Rê chuột vào dây hoặc vào hàng trong bảng để làm nổi bật.</p>
+  <p class="sub">ESP32 NodeMCU LuaNode32 30 chân · DHT22 · BH1750 · PIR · INA219 · LCD1602 I2C · 2 relay 5V · Quạt mini · LED · 4 nút nhấn (SET, Đèn, Quạt, Chế độ). Rê chuột vào dây hoặc vào hàng trong bảng để làm nổi bật.</p>
 
   <div class="card">
     <h2>1. Sơ đồ tổng quát</h2>
@@ -160,12 +160,15 @@
   </div>
 
   <div class="card">
-    <h2>5. Nút nhấn & LCD: cài ID node</h2>
-    <p>Đèn và quạt <b>chỉ điều khiển qua web</b> (chế độ Thủ công) hoặc tự động theo PIR (chế độ Tự động). Node chỉ dùng <b>1 nút SET</b> (D32), <b>không</b> bật/tắt thiết bị mà dùng để <b>cài ID cho node</b> (1 → 10). ID hiện trên LCD và được gửi lên web để biết node nào đang gắn ở phòng nào.</p>
+    <h2>5. Nút nhấn & LCD</h2>
+    <p>Node có <b>4 nút</b>: nút <b>SET</b> cài ID node / cài mạng, và <b>3 nút điều khiển tại chỗ</b> (thêm theo yêu cầu của thầy) để bật/tắt đèn, quạt và chuyển chế độ ngay trên node, song song với nút trên web. Cả 4 nút nối 1 chân vào GPIO, chân kia xuống GND (<code>INPUT_PULLUP</code>, nhấn = LOW). Kiểm tra bằng bài test <code>t15_nut_dieu_khien</code>.</p>
     <table>
-      <thead><tr><th>Thao tác</th><th>Kết quả</th></tr></thead>
+      <thead><tr><th>Nút</th><th>Chân</th><th>Tác dụng</th></tr></thead>
       <tbody>
-        <tr><td>Bấm <b>SET</b> (D32)</td><td>ID node tăng thêm 1 (1 → 10 rồi quay về 1), tự lưu vào flash (giữ khi mất điện) và gửi lên web. LCD hiện 5 giây: <code>ID 01 Phong khach</code> + WiFi/IP</td></tr>
+        <tr><td><b>SET</b> (S1)</td><td>D32</td><td>Bấm: ID node tăng 1 (1 → 10 rồi quay về 1), tự lưu flash, gửi lên web. Giữ 5 giây: cài WiFi / ID nhà qua <code>192.168.4.1</code></td></tr>
+        <tr><td><b>ĐÈN</b> (S2)</td><td>D19</td><td>Bật/tắt đèn</td></tr>
+        <tr><td><b>QUẠT</b> (S3)</td><td>D18</td><td>Bật/tắt quạt</td></tr>
+        <tr><td><b>CHẾ ĐỘ</b> (S4)</td><td>TX2 (GPIO17)</td><td>Chuyển Tự động ↔ Thủ công</td></tr>
       </tbody>
     </table>
     <p style="margin-top:10px">Màn hình bình thường: dòng 1 <code>#01 29.5C 70%</code>, dòng 2 <code>245lx 3.2W AUTO</code>. Trên web, ID node hiện ở thẻ phòng (Tổng quan) và trang chi tiết phòng.</p>
@@ -210,6 +213,7 @@
         <ul>
           <li><b>Bên trái – vùng công suất:</b> 2 relay, INA219, ray <b>5V tải</b>, đèn LED, cổng quạt. Dòng lớn và nhiễu từ relay/quạt nằm gọn một bên.</li>
           <li><b>Giữa – ESP32</b> cắm trên 2 hàng rào cái, <b>cổng USB quay ra mép dưới</b> để cắm cáp. Phía trên ESP32 là cổng PIR, LCD và nút SET.</li>
+          <li><b>Bên phải giữa – 3 nút điều khiển</b> S2 Đèn, S3 Quạt, S4 Chế độ xếp dọc, dễ bấm khi demo.</li>
           <li><b>Bên phải – vùng cảm biến/I2C:</b> 4 đường bus 3V3 · GND · SDA · SCL chạy dọc, BH1750 ở góc trên (ngửa lên đón sáng), DHT22 ở mép phải, <b>xa ESP32 và relay</b> (2 thứ này toả nhiệt làm sai nhiệt độ).</li>
         </ul>
       </div>
@@ -287,7 +291,7 @@
     <ol>
       <li>Đánh dấu vị trí từng linh kiện theo hình bằng bút lông (cắm thử, chưa hàn).</li>
       <li>Bus trần ở mặt dưới: 5V, GND (trái), 3V3, GND, SDA, SCL (phải), 5V tải (ngang).</li>
-      <li>Điện trở R1, LED (chân dài = A), nút S1.</li>
+      <li>Điện trở R1, LED (chân dài = A), nút S1–S4 (nút 12x12 xuyên lỗ, chân cách 5 × 2 lỗ).</li>
       <li>Hàng rào đực J1, J2, J3, H1, H2.</li>
       <li>Hàng rào cái cho ESP32, INA219, BH1750, DHT22 (mẹo cắm module rồi mới hàn).</li>
       <li>Tụ C1: <b>vạch trắng/sọc "−" là chân âm</b> → vào bus GND. Cắm ngược tụ hoá có thể phồng/nổ.</li>
@@ -304,7 +308,7 @@
     <h3>Cấp điện lần đầu</h3>
     <ol>
       <li>Chỉ cắm ESP32, cắm USB. Đo VIN – GND ≈ 5 V, 3V3 – GND ≈ 3,3 V. Nạp env <code>t00_esp32</code> kiểm tra.</li>
-      <li>Cắm từng module rồi chạy bài test tương ứng: <code>t05_bh1750</code>, <code>t06_lcd</code>, <code>t02_dht22</code>, <code>t04_pir</code>, <code>t03_buttons</code>, <code>t09_relay_led</code>, <code>t08_relay_fan</code>, <code>t07_ina219</code>.</li>
+      <li>Cắm từng module rồi chạy bài test tương ứng: <code>t05_bh1750</code>, <code>t06_lcd</code>, <code>t02_dht22</code>, <code>t04_pir</code>, <code>t15_nut_dieu_khien</code> (4 nút), <code>t09_relay_led</code>, <code>t08_relay_fan</code>, <code>t07_ina219</code>.</li>
       <li>Thấy nóng bất thường hoặc mùi khét → <b>rút điện ngay</b>, kiểm tra lại chỗ vừa lắp.</li>
     </ol>
     <div class="danger"><b>An toàn:</b> hàn ở chỗ thoáng (khói nhựa thông), luôn gác mỏ lên giá, không hàn khi mạch đang cắm điện, rửa tay sau khi hàn (thiếc có chì).</div>
@@ -358,6 +362,7 @@ const MODULES = [
   { id: 'bh', side: 'right', title: 'BH1750 (GY-302)', sub: 'Ánh sáng · I2C 0x23', pins: [['vcc', 'VCC'], ['gnd', 'GND'], ['scl', 'SCL'], ['sda', 'SDA'], ['addr', 'ADDR']] },
   { id: 'ina', side: 'right', title: 'INA219', sub: 'Đo dòng/áp tải · I2C 0x40', pins: [['vcc', 'VCC'], ['gnd', 'GND'], ['scl', 'SCL'], ['sda', 'SDA'], ['vp', 'VIN+'], ['vm', 'VIN−']] },
   { id: 'lcd', side: 'right', title: 'LCD 1602 + I2C', sub: 'I2C 0x27 / 0x3F', pins: [['vcc', 'VCC'], ['gnd', 'GND'], ['sda', 'SDA'], ['scl', 'SCL']] },
+  { id: 'keys', side: 'right', title: '3 nút điều khiển 12x12', sub: 'Đèn · Quạt · Chế độ (xem mục 5)', pins: [['l', 'Nút ĐÈN (chân 1)'], ['f', 'Nút QUẠT (chân 1)'], ['m', 'Nút CHẾ ĐỘ (chân 1)'], ['g', 'Chân 3 của cả 3 nút']] },
 ]
 
 // Dây nối: [từ, tới, ghi chú]. Màu tự chọn theo ray/chân (có thể thêm tham số thứ 4 để ép màu)
@@ -409,6 +414,11 @@ const WIRES = [
   ['lcd.gnd', 'rail.GND'],
   ['lcd.sda', 'esp.D21'],
   ['lcd.scl', 'esp.D22'],
+
+  ['keys.l', 'esp.D19', 'ĐÈN · INPUT_PULLUP, nhấn = LOW', C.btn],
+  ['keys.f', 'esp.D18', 'QUẠT · INPUT_PULLUP, nhấn = LOW', C.btn],
+  ['keys.m', 'esp.TX2', 'CHẾ ĐỘ · GPIO17 · INPUT_PULLUP', C.btn],
+  ['keys.g', 'rail.GND'],
 ]
 
 /* =====================================================================
@@ -715,6 +725,8 @@ tbody.addEventListener('mouseout', () => highlight(null))
     { id: 'j3', title: 'J3 → LCD', box: null, tx: 27.5, ty: 6.6, pins: row(8, 26, ['GND', 'VCC', 'SDA', 'SCL'], 'b') },
     { id: 's1', title: 'S1 nút SET', box: [31, 11, 36, 13], tx: 33.5, ty: 9.9, style: 'btn',
       pins: [['1', 31, 11, 'n'], ['2', 36, 11, 'n'], ['3', 31, 13, 'n'], ['4', 36, 13, 'n']] },
+    ...[['s2', 'S2 ĐÈN', 10], ['s3', 'S3 QUẠT', 14], ['s4', 'S4 CHẾ ĐỘ', 18]].map(([id, title, r]) => ({ id, title, box: [44, r, 49, r + 2], tx: 46.5, ty: r + 1.3, style: 'btn',
+      pins: [['1', 44, r, 'n'], ['2', 49, r, 'n'], ['3', 44, r + 2, 'n'], ['4', 49, r + 2, 'n']] })),
     { id: 'bh', title: 'BH1750', sub: ['ngửa lên đón sáng'], box: [43, 2, 50, 8], tx: 47.3, ty: 4.4,
       pins: col(43, 3, ['VCC', 'GND', 'SCL', 'SDA', 'ADDR'], 'r') },
     { id: 'dht', title: 'DHT22', sub: ['chìa ra ngoài mép'], box: [55, 13, 62, 19], tx: 59.3, ty: 14.4,
@@ -764,6 +776,12 @@ tbody.addEventListener('mouseout', () => highlight(null))
     ['PIR · LCD · nút', 'J3 SCL', [29, 8], BSCL, [41, 9], K.scl],
     ['PIR · LCD · nút', 'S1 chân 1', [31, 11], 'ESP32 D32', [25, 24], K.btn, 'Nhấn = LOW (INPUT_PULLUP)'],
     ['PIR · LCD · nút', 'S1 chân 3', [31, 13], BG, [22, 13], K.gnd, 'Chân 1 và 3 cách nhau 5 mm'],
+    ['3 nút điều khiển', 'S2 ĐÈN chân 1', [44, 10], 'ESP32 D19', [35, 24], K.btn, 'Nhấn = LOW (INPUT_PULLUP)'],
+    ['3 nút điều khiển', 'S2 chân 3', [44, 12], BR, [39, 12], K.gnd],
+    ['3 nút điều khiển', 'S3 QUẠT chân 1', [44, 14], 'ESP32 D18', [35, 25], K.btn],
+    ['3 nút điều khiển', 'S3 chân 3', [44, 16], BR, [39, 16], K.gnd],
+    ['3 nút điều khiển', 'S4 CHẾ ĐỘ chân 1', [44, 18], 'ESP32 TX2 (GPIO17)', [35, 27], K.btn],
+    ['3 nút điều khiển', 'S4 chân 3', [44, 20], BR, [39, 20], K.gnd, 'Dây có vỏ, bắt chéo qua bus SDA/SCL'],
     ['Cảm biến phải', 'BH1750 VCC', [43, 3], B3, [38, 3], K.v33],
     ['Cảm biến phải', 'BH1750 GND', [43, 4], BR, [39, 4], K.gnd],
     ['Cảm biến phải', 'BH1750 SCL', [43, 5], BSCL, [41, 5], K.scl],

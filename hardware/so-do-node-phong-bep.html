@@ -82,7 +82,7 @@
 <body>
 <div class="wrap">
   <h1>Sơ đồ nối dây – Node phòng bếp (ESP32)</h1>
-  <p class="sub">ESP32 NodeMCU LuaNode32 30 chân · DHT22 · MQ-2 · PIR · INA219 · LCD1602 I2C · 2 relay 5V · Quạt mát mini · LED · Buzzer · 1 nút nhấn SET. Các chân chung giữ <b>giống hệt node phòng khách</b> (dùng lại firmware), chỉ khác: bỏ BH1750, thêm MQ-2 (D34) và buzzer (D23). Rê chuột vào dây hoặc vào hàng trong bảng để làm nổi bật.</p>
+  <p class="sub">ESP32 NodeMCU LuaNode32 30 chân · DHT22 · MQ-2 · PIR · INA219 · LCD1602 I2C · 2 relay 5V · Quạt mát mini · LED · Buzzer · 4 nút nhấn (SET, Đèn, Quạt, Chế độ). Các chân chung giữ <b>giống hệt node phòng khách</b> (dùng lại firmware), chỉ khác: bỏ BH1750, thêm MQ-2 (D34) và buzzer (D23). Rê chuột vào dây hoặc vào hàng trong bảng để làm nổi bật.</p>
 
   <div class="card">
     <h2>1. Sơ đồ tổng quát</h2>
@@ -199,8 +199,8 @@
   </div>
 
   <div class="card">
-    <h2>6. Nút nhấn & LCD: cài ID node</h2>
-    <p>Đèn và quạt <b>chỉ điều khiển qua web</b> (chế độ Thủ công) hoặc tự động theo PIR (chế độ Tự động). Node chỉ dùng <b>1 nút SET</b> (D32), <b>không</b> bật/tắt thiết bị mà dùng để <b>cài ID cho node</b> (1 → 10). ID hiện trên LCD và được gửi lên web để biết node nào đang gắn ở phòng nào.</p>
+    <h2>6. Nút nhấn & LCD</h2>
+    <p>Node có <b>4 nút</b>, cùng chân với node phòng khách: <b>SET</b> (D32) cài ID node / cài mạng, và <b>3 nút điều khiển tại chỗ</b> (thêm theo yêu cầu của thầy): <b>ĐÈN</b> (D19) bật/tắt đèn, <b>QUẠT</b> (D18) bật/tắt quạt, <b>CHẾ ĐỘ</b> (TX2 = GPIO17) chuyển Tự động ↔ Thủ công. Mỗi nút: 1 chân vào GPIO, chân kia xuống GND (<code>INPUT_PULLUP</code>). Kiểm tra bằng bài test <code>t15_nut_dieu_khien</code>.</p>
     <table>
       <thead><tr><th>Thao tác</th><th>Kết quả</th></tr></thead>
       <tbody>
@@ -292,6 +292,7 @@ const MODULES = [
   { id: 'ina', side: 'right', title: 'INA219', sub: 'Đo dòng/áp tải · I2C 0x40', pins: [['vcc', 'VCC'], ['gnd', 'GND'], ['scl', 'SCL'], ['sda', 'SDA'], ['vp', 'VIN+'], ['vm', 'VIN−']] },
   { id: 'lcd', side: 'right', title: 'LCD 1602 + I2C', sub: 'I2C 0x27 / 0x3F', pins: [['vcc', 'VCC'], ['gnd', 'GND'], ['sda', 'SDA'], ['scl', 'SCL']] },
   { id: 'bz', side: 'right', title: 'Buzzer active TMB12A05', sub: '5V · 93dB · chân dài là +', pins: [['p', '+ (chân dài)'], ['n', '− (chân ngắn)']] },
+  { id: 'keys', side: 'right', title: '3 nút điều khiển 12x12', sub: 'Đèn · Quạt · Chế độ (xem mục 6)', pins: [['l', 'Nút ĐÈN (chân 1)'], ['f', 'Nút QUẠT (chân 1)'], ['m', 'Nút CHẾ ĐỘ (chân 1)'], ['g', 'Chân 3 của cả 3 nút']] },
 ]
 
 // Dây nối: [từ, tới, ghi chú]. Màu tự chọn theo ray/chân (có thể thêm tham số thứ 4 để ép màu)
@@ -346,6 +347,11 @@ const WIRES = [
 
   ['bz.p', 'esp.D23', 'Nối thẳng GPIO · HIGH = kêu (3,3V nên kêu nhỏ hơn ở 5V)'],
   ['bz.n', 'rail.GND'],
+
+  ['keys.l', 'esp.D19', 'ĐÈN · INPUT_PULLUP, nhấn = LOW', C.btn],
+  ['keys.f', 'esp.D18', 'QUẠT · INPUT_PULLUP, nhấn = LOW', C.btn],
+  ['keys.m', 'esp.TX2', 'CHẾ ĐỘ · GPIO17 · INPUT_PULLUP', C.btn],
+  ['keys.g', 'rail.GND'],
 ]
 
 /* =====================================================================

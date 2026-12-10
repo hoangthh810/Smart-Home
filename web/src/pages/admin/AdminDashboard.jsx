@@ -10,6 +10,11 @@ import { fmtDate, timeAgo } from '../../utils/format'
 
 const monthKeyOf = (iso) => iso.slice(0, 7)
 
+// Thời gian từ lúc phát hiện gas tới khi có người bấm "Tôi đã biết" (phút)
+const ackMinutes = (a) => (new Date(a.acknowledgedAt) - new Date(a.createdAt)) / 60000
+const avg = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null)
+const fmtMinutes = (m) => (m == null ? '--' : m < 1 ? '< 1 phút' : m < 60 ? `${Math.round(m)} phút` : `${(m / 60).toFixed(1).replace('.', ',')} giờ`)
+
 function lastMonths(n) {
   const out = []
   const d = new Date()
@@ -42,8 +47,24 @@ export default function AdminDashboard() {
         'Cảnh báo gas': alerts.filter((a) => monthKeyOf(a.createdAt) === m.key).length,
       })),
       recent: [...accounts].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5),
+      avgAck: avg(alerts.filter((a) => a.acknowledgedAt).map(ackMinutes)),
+      byHome: homes
+        .map((h) => {
+          const list = alerts.filter((a) => a.homeId === h.id)
+          return {
+            id: h.id,
+            name: h.name,
+            members: accounts.filter((u) => u.homeId === h.id).length,
+            total: list.length,
+            month: list.filter((a) => monthKeyOf(a.createdAt) === thisMonth).length,
+            unack: list.filter((a) => !a.acknowledgedAt).length,
+            reminders: list.reduce((n, a) => n + (a.reminders?.length ?? 0), 0),
+            avgAck: avg(list.filter((a) => a.acknowledgedAt).map(ackMinutes)),
+          }
+        })
+        .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name)),
     }
-  }, [users, alerts])
+  }, [homes, users, alerts])
 
   const homeName = (id) => homes.find((h) => h.id === id)?.name ?? '--'
 
@@ -80,6 +101,45 @@ export default function AdminDashboard() {
             </ResponsiveContainer>
           </div>
         ))}
+      </div>
+
+      <div className="card mt-6">
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-semibold">Cảnh báo theo nhà</h2>
+          <span className="text-sm text-slate-500">Thời gian xác nhận trung bình: <b>{fmtMinutes(stats.avgAck)}</b></span>
+        </div>
+        {!stats.byHome.length ? (
+          <EmptyState>Chưa có nhà nào.</EmptyState>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-left text-slate-500">
+                  <th className="py-2 pr-3 font-medium">Nhà</th>
+                  <th className="py-2 pr-3 text-right font-medium">Thành viên</th>
+                  <th className="py-2 pr-3 text-right font-medium">Tổng cảnh báo</th>
+                  <th className="py-2 pr-3 text-right font-medium">Tháng này</th>
+                  <th className="py-2 pr-3 text-right font-medium">Chưa xác nhận</th>
+                  <th className="py-2 pr-3 text-right font-medium">Lần nhắc nhở</th>
+                  <th className="py-2 text-right font-medium">TB xác nhận sau</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stats.byHome.map((h) => (
+                  <tr key={h.id} className="border-b border-slate-100">
+                    <td className="py-2 pr-3 font-medium">{h.name}</td>
+                    <td className="py-2 pr-3 text-right">{h.members}</td>
+                    <td className="py-2 pr-3 text-right">{h.total}</td>
+                    <td className="py-2 pr-3 text-right">{h.month}</td>
+                    <td className={`py-2 pr-3 text-right ${h.unack ? 'font-semibold text-red-600' : ''}`}>{h.unack}</td>
+                    <td className="py-2 pr-3 text-right">{h.reminders}</td>
+                    <td className="py-2 text-right">{fmtMinutes(h.avgAck)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-2">

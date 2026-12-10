@@ -200,7 +200,7 @@
 
   <div class="card">
     <h2>6. Nút nhấn & LCD</h2>
-    <p>Node có <b>4 nút</b>, cùng chân với node phòng khách: <b>SET</b> (D32) cài ID node / cài mạng, và <b>3 nút điều khiển tại chỗ</b> (thêm theo yêu cầu của thầy): <b>ĐÈN</b> (D19) bật/tắt đèn, <b>QUẠT</b> (D18) bật/tắt quạt, <b>CHẾ ĐỘ</b> (TX2 = GPIO17) chuyển Tự động ↔ Thủ công. Mỗi nút: 1 chân vào GPIO, chân kia xuống GND (<code>INPUT_PULLUP</code>). Kiểm tra bằng bài test <code>t15_nut_dieu_khien</code>.</p>
+    <p>Node có <b>4 nút</b>, cùng chân với node phòng khách: <b>SET</b> (D32) cài ID node / cài mạng, và <b>3 nút điều khiển tại chỗ</b> (thêm theo yêu cầu của thầy): <b>ĐÈN</b> (D19) bật/tắt đèn, <b>QUẠT</b> (D18) bật/tắt quạt, <b>CHẾ ĐỘ</b> (TX2 = GPIO17) chuyển Tự động ↔ Thủ công; <b>giữ CHẾ ĐỘ 3 giây</b> để cài ID node (ĐÈN tăng, QUẠT giảm, bấm CHẾ ĐỘ để lưu). Mỗi nút: 1 chân vào GPIO, chân kia xuống GND (<code>INPUT_PULLUP</code>). Kiểm tra bằng bài test <code>t15_nut_dieu_khien</code>.</p>
     <table>
       <thead><tr><th>Thao tác</th><th>Kết quả</th></tr></thead>
       <tbody>

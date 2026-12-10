@@ -3,6 +3,7 @@
 //   Gửi sensors mỗi 2 giây, state khi thay đổi (retained) · nhận cmd (web) và config (cài đặt nhà)
 //   Auto (PIR) và cảnh báo gas chạy ngay trên node → mất WiFi/Pi vẫn bật còi, giữ nguyên đèn/quạt
 //   Nút tại chỗ: ĐÈN D19, QUẠT D18, CHẾ ĐỘ TX2 (GPIO17) – trạng thái đổi bằng nút cũng gửi state lên web như lệnh từ web
+//   Giữ CHẾ ĐỘ 3 giây = cài ID node: ĐÈN tăng, QUẠT giảm, bấm CHẾ ĐỘ để lưu
 //   Chân: xem hardware/so-do-node-phong-bep.html, so-do-node-phong-khach.html (2 phòng cùng chân)
 //   WiFi, ID nhà, Pi: giữ nút SET 5 giây → cài qua trình duyệt trên máy tính/điện thoại (portal.h); include/secrets.h chỉ là giá trị mặc định
 #include <Arduino.h>
@@ -88,6 +89,12 @@ unsigned long lastMotion = 0, lastSensors = 0, lastState = 0, lastRetry = 0, las
 // Nút SET: bấm = tăng ID (tự lưu) + hiện thông tin node, giữ 5 giây = cài đặt mạng
 bool setWasDown = false, setLong = false;
 unsigned long infoUntil = 0, msgUntil = 0;
+
+// Cài ID bằng 3 nút: giữ CHẾ ĐỘ 3 giây → ĐÈN tăng, QUẠT giảm, bấm CHẾ ĐỘ để lưu; 20 giây không bấm thì huỷ
+const unsigned long ID_HOLD_MS = 3000, ID_EDIT_TIMEOUT_MS = 20000;
+bool modeWasDown = false, modeLong = false, idEdit = false;
+int idDraft = 1;
+unsigned long idEditAt = 0;
 char msg[17] = "";
 
 struct Button {
@@ -309,7 +316,16 @@ void handleButtons(unsigned long now) {
 
   // 3 nút điều khiển: Đèn/Quạt bấm khi đang Auto thì chuyển sang Thủ công; đang báo gas thì khoá
   bool lightPressed = lightBtn.pressed(), fanPressed = fanBtn.pressed();
-  if (lightPressed || fanPressed) {
+  if (idEdit) {
+    // Đang cài ID: Đèn/Quạt = tăng/giảm, không đụng tới thiết bị
+    if (lightPressed || fanPressed) {
+      idDraft = lightPressed ? idDraft % MAX_ID + 1 : (idDraft + MAX_ID - 2) % MAX_ID + 1;
+      idEditAt = now;
+    } else if (now - idEditAt >= ID_EDIT_TIMEOUT_MS) {
+      idEdit = false;
+      showMsg("Huy cai ID");
+    }
+  } else if (lightPressed || fanPressed) {
     if (gasAlarm) {
       showMsg("GAS: KHOA DK");
     } else {
@@ -319,11 +335,35 @@ void handleButtons(unsigned long now) {
       Serial.printf("Nut: den %d, quat %d (thu cong)\n", light, fan);
     }
   }
-  if (modeBtn.pressed()) {
-    setMode(!autoMode);
-    showMsg(autoMode ? "Che do: TU DONG" : "Che do: THU CONG");
-    Serial.printf("Nut: che do %s\n", autoMode ? "auto" : "manual");
+  // Nút CHẾ ĐỘ: xử lý khi nhả (giữ 3 giây = vào cài ID, khi đó nhả ra không đổi chế độ)
+  modeBtn.pressed();
+  bool modeDown = !modeBtn.stable;
+  if (!idEdit && !modeLong && modeBtn.held(ID_HOLD_MS)) {
+    modeLong = idEdit = true;
+    idDraft = nodeId;
+    idEditAt = now;
+    Serial.println("Nut: vao cai ID node");
   }
+  if (modeWasDown && !modeDown) {
+    if (modeLong) {
+      // vừa nhả sau khi giữ để vào cài ID
+    } else if (idEdit) {
+      idEdit = false;
+      nodeId = idDraft;
+      prefs.putInt("id", nodeId);
+      stateDirty = true;
+      char text[17];
+      snprintf(text, sizeof text, "Da luu ID #%02d", nodeId);
+      showMsg(text);
+      Serial.printf("Nut: luu ID %02d\n", nodeId);
+    } else {
+      setMode(!autoMode);
+      showMsg(autoMode ? "Che do: TU DONG" : "Che do: THU CONG");
+      Serial.printf("Nut: che do %s\n", autoMode ? "auto" : "manual");
+    }
+    modeLong = false;
+  }
+  modeWasDown = modeDown;
 }
 
 // ---------- LCD ----------
@@ -343,6 +383,10 @@ void updateLcd(unsigned long now) {
     if (gasAlarm) snprintf(l2, sizeof l2, "!! CANH BAO GAS");
     else if ((now / 2000) % 2) snprintf(l2, sizeof l2, "MK: %s", portal::AP_PASS);
     else snprintf(l2, sizeof l2, "Vao 192.168.4.1");
+  } else if (idEdit) {
+    if (modeLong) snprintf(l1, sizeof l1, "Cai ID: nha nut");
+    else snprintf(l1, sizeof l1, "Cai ID node: %02d", idDraft);
+    snprintf(l2, sizeof l2, "+Den -Quat OK:CD");
   } else if (now < infoUntil) {
     snprintf(l1, sizeof l1, "ID %02d %s", nodeId, ROOM_LCD);
     if (WiFi.status() != WL_CONNECTED) snprintf(l2, sizeof l2, "WiFi: dang noi..");

@@ -1,5 +1,6 @@
 # Logic thuần của gateway (không MQTT/Firebase) – tách riêng để test bằng test_logic.py
 ROOMS = ('living', 'kitchen')
+ROOM_NAMES = {'living': 'Phòng khách', 'kitchen': 'Phòng bếp'}
 DEVICE_LABELS = {'light': 'Đèn LED', 'fan': 'Quạt'}
 AUTO_ACTOR = 'Tự động (Auto)'
 
@@ -67,3 +68,14 @@ def node_config(settings):
 def clean_emails(settings):
     emails = (settings or {}).get('alertEmails') or []
     return [e.strip() for e in emails if isinstance(e, str) and '@' in e][:10]
+
+
+def new_reminder(seen, alert_id, reminders):
+    """Lần "Nhắc nhở" mới của admin trên cảnh báo (Firestore) → trả về lần nhắc đó để gửi email, không có thì None.
+    `seen` nhớ số lần nhắc đã xử lý của từng cảnh báo; lần đầu thấy cảnh báo chỉ ghi nhận, không gửi."""
+    count = len(reminders or [])
+    prev = seen.get(alert_id)
+    seen[alert_id] = count
+    if prev is None or count <= prev:
+        return None
+    return reminders[-1]

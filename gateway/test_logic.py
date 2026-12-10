@@ -1,5 +1,5 @@
 # Chạy: python test_logic.py (không cần cài thư viện)
-from logic import AUTO_ACTOR, Room, clean_cmd, clean_emails, node_config
+from logic import AUTO_ACTOR, Room, clean_cmd, clean_emails, new_reminder, node_config
 
 
 def state(alarm=False, mode='auto', light=False, fan=False):
@@ -51,6 +51,15 @@ def test_node_config_and_emails():
     assert node_config({'gasThreshold': 99999, 'offDelayMin': 0}) == {'gasThreshold': 4095, 'offDelaySec': 6}
     assert node_config(None) == {'gasThreshold': 400, 'offDelaySec': 300}
     assert clean_emails({'alertEmails': [' a@b.vn ', 'sai', 3]}) == ['a@b.vn']
+
+
+def test_new_reminder():
+    seen = {}
+    assert new_reminder(seen, 'a1', [{'by': 'Admin'}]) is None  # lúc gateway khởi động: chỉ ghi nhận
+    assert new_reminder(seen, 'a1', [{'by': 'Admin'}]) is None  # không có lần nhắc mới
+    assert new_reminder(seen, 'a1', [{'by': 'Admin'}, {'by': 'Bảo'}]) == {'by': 'Bảo'}
+    assert new_reminder(seen, 'a2', None) is None
+    assert new_reminder(seen, 'a2', [{'by': 'Admin'}]) == {'by': 'Admin'}  # cảnh báo mới tạo sau đó mới được nhắc
 
 
 if __name__ == '__main__':

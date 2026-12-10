@@ -5,7 +5,8 @@ Cầu nối giữa các ESP32 (MQTT trong LAN) và web (Firebase):
 ```
 ESP32 ──MQTT──> Mosquitto (Pi) ──> main.py ──> Realtime Database live/...      ──> Web
 ESP32 <──MQTT── Mosquitto (Pi) <── main.py <── Realtime Database cmd/, settings/ <── Web
-                                    └─ gas: ghi cảnh báo + gửi Gmail
+                                    └─ gas: tạo cảnh báo Firestore alerts/ + gửi Gmail
+Admin bấm "Nhắc nhở" (web ghi reminders vào alerts/) ──> main.py gửi lại Gmail
 ```
 
 - `main.py`: chương trình chính. `logic.py`: logic thuần (cảnh báo gas, nhật ký Auto, kiểm tra lệnh). Test: `python test_logic.py`.
@@ -84,4 +85,5 @@ Sửa code xong: chép lại bằng `scp` rồi `sudo systemctl restart smarthom
 | ESP32 báo `loi -2` | sai IP Pi, Pi chưa chạy Mosquitto, hoặc khác mạng WiFi |
 | Pi báo `Permission denied` khi ghi Firebase | sai `FIREBASE_DB_URL` hoặc file service account |
 | Web không có số đo | đã điền `VITE_FIREBASE_DATABASE_URL` chưa; tài khoản phải thuộc đúng nhà (`HOME_ID`) và đang hoạt động; xem Console (F12) |
-| Không nhận email cảnh báo | Cài đặt nhà có email nhận chưa; `GMAIL_APP_PASSWORD` là mật khẩu ứng dụng (không phải mật khẩu Gmail) |
+| Không nhận email cảnh báo / nhắc nhở | Cài đặt nhà có email nhận chưa; `.env` đã điền `GMAIL_USER` + `GMAIL_APP_PASSWORD` (mật khẩu ứng dụng, không phải mật khẩu Gmail) và chạy lại gateway; log Pi (`journalctl -u smarthome-gateway -f`) báo lý do |
+| Admin không thấy cảnh báo / bấm Nhắc nhở báo lỗi quyền | Dán lại `firebase/firestore.rules` vào Firebase Console (có thêm phần `alerts`) |

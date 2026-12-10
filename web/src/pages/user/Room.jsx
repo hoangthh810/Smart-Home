@@ -7,7 +7,7 @@ import { useLive } from '../../store/live'
 import { USE_SIMULATOR, getSimState, sendCommand } from '../../services/realtime'
 import { ROOMS } from '../../data/constants'
 import { NodeBadge, PageHeader, StatCard, Toggle } from '../../components/ui'
-import { DeviceList, ModeSwitch } from '../../components/RoomWidgets'
+import { DeviceList, ModeSwitch, NodeStatus } from '../../components/RoomWidgets'
 import SensorChart from '../../components/SensorChart'
 import { fmtDateTime, fmtNumber } from '../../utils/format'
 
@@ -29,6 +29,7 @@ export default function Room() {
         subtitle={
           <span className="flex flex-wrap items-center gap-2">
             <NodeBadge id={room.nodeId} />
+            <NodeStatus roomId={roomId} />
             Cập nhật lúc {room.updatedAt ? fmtDateTime(room.updatedAt) : '--'}
           </span>
         }

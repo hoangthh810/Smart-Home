@@ -1,7 +1,30 @@
-import { BellRing, Bot, Fan, Hand, Lightbulb } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { BellRing, Bot, Fan, Hand, Lightbulb, Wifi, WifiOff } from 'lucide-react'
 import { CONTROLLABLE_DEVICES, DEVICE_LABELS, ROOMS } from '../data/constants'
 import { useRoomControl } from '../hooks/useRoomControl'
-import { Toggle } from './ui'
+import { useLive } from '../store/live'
+import { timeAgo } from '../utils/format'
+import { Badge, Toggle } from './ui'
+
+// Node gửi cảm biến ~2 giây/lần; quá 20 giây không có số liệu mới = mất kết nối (node mất điện/WiFi hoặc Pi tắt)
+const OFFLINE_AFTER_MS = 20000
+
+export function NodeStatus({ roomId }) {
+  const updatedAt = useLive((s) => s.rooms[roomId].updatedAt)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5000)
+    return () => clearInterval(t)
+  }, [])
+  if (updatedAt && now - new Date(updatedAt).getTime() < OFFLINE_AFTER_MS) {
+    return <Badge tone="green"><Wifi size={12} /> Trực tuyến</Badge>
+  }
+  return (
+    <span title="Không nhận được số liệu mới từ node – kiểm tra nguồn, WiFi của node và Raspberry Pi">
+      <Badge tone="red"><WifiOff size={12} /> {updatedAt ? `Mất kết nối · ${timeAgo(updatedAt)}` : 'Chưa kết nối'}</Badge>
+    </span>
+  )
+}
 
 const DEVICE_ICONS = { light: Lightbulb, fan: Fan, buzzer: BellRing }
 

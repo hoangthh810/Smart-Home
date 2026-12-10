@@ -5,7 +5,7 @@ import { useDb, useHomeSettings } from '../../store/db'
 import { useLive } from '../../store/live'
 import { CONTROLLABLE_DEVICES, ROOMS } from '../../data/constants'
 import { Badge, NodeBadge, PageHeader, StatCard } from '../../components/ui'
-import { DeviceList, ModeSwitch } from '../../components/RoomWidgets'
+import { DeviceList, ModeSwitch, NodeStatus } from '../../components/RoomWidgets'
 import { fmtNumber } from '../../utils/format'
 
 export default function Dashboard() {
@@ -72,6 +72,7 @@ function RoomCard({ roomId, icon: Icon }) {
               <Badge tone="slate"><UserX size={12} /> Không có người</Badge>
             )}
             <NodeBadge id={room.nodeId} />
+            <NodeStatus roomId={roomId} />
           </div>
         </div>
         <ModeSwitch roomId={roomId} compact />

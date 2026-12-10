@@ -37,4 +37,5 @@ export const DEFAULT_HOME_SETTINGS = {
   humidityHigh: 85, // % – chỉ để hiển thị
   offDelayMin: 5, // phút – tự tắt khi không còn người (chế độ Auto)
   alertEmails: [],
+  schedules: [], // hẹn giờ hằng ngày {id, room, device, value, time: 'HH:MM', enabled} – Pi thực hiện
 }

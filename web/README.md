@@ -14,7 +14,7 @@ Cấu hình: sao chép `.env.example` thành `.env.local` rồi điền thông s
 
 Đăng nhập bằng email (Firebase Auth). Admin gốc tạo tay trong Firebase Console (UID ghi vào `VITE_BOOTSTRAP_ADMIN_UID`); tài khoản người dùng do admin cấp ở trang **Nhà & tài khoản** (gửi email đăng nhập + mật khẩu qua EmailJS).
 
-Nhà và tài khoản lưu trên Firestore. Cài đặt, cảnh báo, nhật ký vẫn lưu `localStorage` (key `smarthome-db`) – sẽ chuyển dần lên Firebase.
+Toàn bộ dữ liệu lưu trên Firestore: nhà, tài khoản, cài đặt (`settings/`), cảnh báo (`alerts/`), nhật ký và lịch sử cảm biến (`homes/{id}/logs`, `homes/{id}/history`).
 
 Mẹo demo: mở 1 tab đăng nhập tài khoản user, 1 tab đăng nhập admin (mỗi tab giữ phiên riêng). Vào Phòng bếp → bật "Giả lập rò rỉ khí gas" → tab admin thấy cảnh báo và bấm "Nhắc nhở" → tab user hiện lại popup.
 
@@ -23,8 +23,7 @@ Mẹo demo: mở 1 tab đăng nhập tài khoản user, 1 tab đăng nhập admi
 ```
 src/
   data/constants.js      Phòng, thiết bị, cài đặt mặc định
-  data/seed.js           Dữ liệu khởi tạo phần còn giả lập (cài đặt, cảnh báo, nhật ký)
-  store/db.js            Phần còn lưu localStorage: cài đặt nhà, cảnh báo, nhật ký
+  store/db.js            Cài đặt nhà, cảnh báo, nhật ký (Firestore)
   store/auth.js          Firebase Auth + hồ sơ, danh sách nhà/tài khoản (Firestore)
   store/live.js          Trạng thái thời gian thực (cảm biến, thiết bị) + thông báo
   services/firebase.js   Khởi tạo Firebase, dịch mã lỗi sang tiếng Việt
@@ -44,11 +43,11 @@ src/
 | `smarthome/{homeId}/{room}/sensors` | ESP32 → Web | `{temperature, humidity, gas (chỉ bếp), presence}` |
 | `smarthome/{homeId}/{room}/state` | ESP32 → Web | `{nodeId, mode, devices: {light, fan, buzzer}, alarm}` |
 | `smarthome/{homeId}/{room}/cmd` | Web → Pi/ESP32 | `{mode: "auto" \| "manual"}` hoặc `{device, value}` |
-| `smarthome/{homeId}/{room}/event` | Pi → Web | `{actor, action}` |
+| `smarthome/{homeId}/{room}/event` | Giả lập → Web | `{actor, action}` (dữ liệu thật: Pi ghi nhật ký Firestore) |
 | `smarthome/{homeId}/{room}/alert` | Pi → Web | `{event: "start" \| "end", type: "gas", ...}` |
 | `smarthome/{homeId}/{room}/config` | Pi → ESP32 | `{gasThreshold, offDelaySec}` (retained, từ cài đặt nhà) |
 
-Web không nói MQTT trực tiếp: gateway trên Pi (`gateway/`) chép sang Realtime Database – `live/{homeId}/{room}/{sensors\|state\|event\|alert}` (Pi ghi), `cmd/{homeId}/{room}` (web ghi lệnh), `settings/{homeId}` (web ghi cài đặt), `members/{homeId}/{uid}` (Pi đồng bộ từ Firestore, dùng cho luật bảo mật `firebase/database.rules.json`). Chưa điền `VITE_FIREBASE_DATABASE_URL` thì web dùng giả lập.
+Web không nói MQTT trực tiếp: gateway trên Pi (`gateway/`) chép sang Realtime Database – `live/{homeId}/{room}/{sensors\|state\|alert}` (Pi ghi), `cmd/{homeId}/{room}` (web ghi lệnh), `members/{homeId}/{uid}` (Pi đồng bộ từ Firestore, dùng cho luật bảo mật `firebase/database.rules.json`). Chưa điền `VITE_FIREBASE_DATABASE_URL` thì web dùng giả lập.
 
 `room` là `living` (phòng khách) hoặc `kitchen` (phòng bếp).
 

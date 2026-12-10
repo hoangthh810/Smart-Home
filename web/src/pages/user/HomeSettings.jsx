@@ -1,13 +1,23 @@
 import { useState } from 'react'
-import { Mail, Plus, Save, X } from 'lucide-react'
+import { Clock, Mail, Plus, Save, Trash2, X } from 'lucide-react'
 import { useAuth, useCurrentHome } from '../../store/auth'
 import { useDb, useHomeSettings } from '../../store/db'
 import { useLive } from '../../store/live'
-import { Field, HomeIdCopy, PageHeader } from '../../components/ui'
+import { errorMessage } from '../../services/firebase'
+import { CONTROLLABLE_DEVICES, DEVICE_LABELS, ROOMS } from '../../data/constants'
+import { EmptyState, Field, HomeIdCopy, PageHeader, Toggle } from '../../components/ui'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const MAX_SCHEDULES = 20
 
+// Form lấy giá trị ban đầu từ cài đặt → chờ tải xong từ Firestore mới hiện
 export default function HomeSettings() {
+  const loaded = useDb((s) => s.settingsLoaded)
+  if (!loaded) return <PageHeader title="Cài đặt nhà" subtitle="Đang tải cài đặt…" />
+  return <SettingsForm />
+}
+
+function SettingsForm() {
   const home = useCurrentHome()
   const settings = useHomeSettings(home.id)
   const updateSettings = useDb((s) => s.updateSettings)
@@ -33,7 +43,7 @@ export default function HomeSettings() {
     setErrors({ ...errors, email: null })
   }
 
-  const save = (e) => {
+  const save = async (e) => {
     e.preventDefault()
     const num = (k) => Number(form[k])
     const errs = {}
@@ -45,14 +55,18 @@ export default function HomeSettings() {
     setErrors(errs)
     if (Object.values(errs).some(Boolean)) return
 
-    updateSettings(home.id, {
-      gasThreshold: num('gasThreshold'),
-      offDelayMin: num('offDelayMin'),
-      tempHigh: num('tempHigh'),
-      humidityHigh: num('humidityHigh'),
-      alertEmails: form.alertEmails,
-    })
-    pushToast('Đã lưu cài đặt', 'success')
+    try {
+      await updateSettings(home.id, {
+        gasThreshold: num('gasThreshold'),
+        offDelayMin: num('offDelayMin'),
+        tempHigh: num('tempHigh'),
+        humidityHigh: num('humidityHigh'),
+        alertEmails: form.alertEmails,
+      })
+      pushToast('Đã lưu cài đặt', 'success')
+    } catch (err) {
+      pushToast(errorMessage(err), 'error')
+    }
   }
 
   return (
@@ -144,6 +158,8 @@ export default function HomeSettings() {
           </Field>
         </div>
 
+        <ScheduleCard homeId={home.id} schedules={settings.schedules} />
+
         <div className="card">
           <h2 className="mb-1 font-semibold">Thành viên trong nhà</h2>
           <p className="mb-4 text-sm text-slate-500">Tài khoản do quản trị viên cấp. Liên hệ quản trị viên để thêm thành viên.</p>
@@ -163,5 +179,79 @@ export default function HomeSettings() {
         </div>
       </div>
     </form>
+  )
+}
+
+// Hẹn giờ bật/tắt hằng ngày – lưu ngay khi thêm/sửa (không cần bấm "Lưu thay đổi"), Pi thực hiện đúng giờ
+function ScheduleCard({ homeId, schedules }) {
+  const updateSettings = useDb((s) => s.updateSettings)
+  const pushToast = useLive((s) => s.pushToast)
+  const [draft, setDraft] = useState({ room: 'living', device: 'light', value: true, time: '18:00' })
+
+  const save = (list, msg) =>
+    updateSettings(homeId, { schedules: list })
+      .then(() => msg && pushToast(msg, 'success'))
+      .catch((e) => pushToast(errorMessage(e), 'error'))
+
+  const add = () => {
+    if (!/^\d{2}:\d{2}$/.test(draft.time)) return pushToast('Chọn giờ hợp lệ', 'error')
+    if (schedules.length >= MAX_SCHEDULES) return pushToast(`Tối đa ${MAX_SCHEDULES} hẹn giờ`, 'error')
+    const item = { ...draft, id: Math.random().toString(36).slice(2, 10), enabled: true }
+    save([...schedules, item].sort((a, b) => a.time.localeCompare(b.time)), 'Đã thêm hẹn giờ')
+  }
+  const pick = (key, parse = (v) => v) => (e) => setDraft({ ...draft, [key]: parse(e.target.value) })
+
+  return (
+    <div className="card space-y-4">
+      <div>
+        <h2 className="font-semibold">Hẹn giờ bật/tắt</h2>
+        <p className="text-sm text-slate-500">
+          Lặp lại hằng ngày. Đến giờ, phòng chuyển sang chế độ Thủ công rồi bật/tắt thiết bị (bỏ qua khi đang báo gas). Raspberry Pi thực hiện, web không cần mở.
+        </p>
+      </div>
+      {!schedules.length ? (
+        <EmptyState>Chưa có hẹn giờ nào.</EmptyState>
+      ) : (
+        <ul className="divide-y divide-slate-100">
+          {schedules.map((s) => (
+            <li key={s.id} className="flex items-center gap-3 py-2">
+              <Clock size={16} className="shrink-0 text-slate-400" />
+              <p className={`min-w-0 flex-1 text-sm ${s.enabled ? '' : 'text-slate-400 line-through'}`}>
+                <b>{s.time}</b> · {s.value ? 'Bật' : 'Tắt'} {DEVICE_LABELS[s.device]} · {ROOMS[s.room]?.name}
+              </p>
+              <Toggle
+                checked={s.enabled}
+                onChange={(v) => save(schedules.map((x) => (x.id === s.id ? { ...x, enabled: v } : x)))}
+                label={`Bật/tắt hẹn giờ ${s.time}`}
+              />
+              <button
+                type="button"
+                onClick={() => save(schedules.filter((x) => x.id !== s.id), 'Đã xoá hẹn giờ')}
+                className="cursor-pointer rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                aria-label={`Xoá hẹn giờ ${s.time}`}
+              >
+                <Trash2 size={16} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+        <input type="time" className="input" value={draft.time} onChange={pick('time')} aria-label="Giờ" />
+        <select className="input" value={String(draft.value)} onChange={pick('value', (v) => v === 'true')} aria-label="Hành động">
+          <option value="true">Bật</option>
+          <option value="false">Tắt</option>
+        </select>
+        <select className="input" value={draft.device} onChange={pick('device')} aria-label="Thiết bị">
+          {CONTROLLABLE_DEVICES.map((d) => <option key={d} value={d}>{DEVICE_LABELS[d]}</option>)}
+        </select>
+        <select className="input" value={draft.room} onChange={pick('room')} aria-label="Phòng">
+          {Object.values(ROOMS).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+        </select>
+        <button type="button" className="btn-secondary col-span-2 sm:col-span-1" onClick={add}>
+          <Plus size={16} /> Thêm
+        </button>
+      </div>
+    </div>
   )
 }

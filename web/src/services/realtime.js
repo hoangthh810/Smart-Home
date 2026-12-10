@@ -5,15 +5,15 @@
 //   smarthome/{homeId}/{room}/state     ESP32 -> Web   {nodeId, mode, devices: {light, fan, buzzer}, alarm}
 //                                                      nodeId: ID (1–10) cài bằng nút SET trên node, hiện trên LCD
 //   smarthome/{homeId}/{room}/cmd       Web -> Pi/ESP32 {mode} | {device, value}
-//   smarthome/{homeId}/{room}/event     Pi -> Web      {actor, action}            (nhật ký thao tác tự động)
+//   smarthome/{homeId}/{room}/event     {actor, action} nhật ký thao tác tự động – chỉ ở giả lập (Pi ghi thẳng Firestore)
 //   smarthome/{homeId}/{room}/alert     Pi -> Web      {event: start|end, type: 'gas', ...}
 //
 //   smarthome/{homeId}/{room}/config    Pi -> ESP32    {gasThreshold, offDelaySec}  (retained, từ cài đặt nhà)
 //
 // Web không nói MQTT trực tiếp: Pi (gateway/) chép các bản tin trên sang Realtime Database
-//   live/{homeId}/{room}/{sensors|state|event|alert}   Pi ghi, web nghe
-//   cmd/{homeId}/{room}                                web ghi lệnh, Pi chuyển xuống ESP32
-//   settings/{homeId}                                  web ghi cài đặt, Pi gửi xuống ESP32 + dùng khi gửi Gmail
+//   live/{homeId}/{room}/{sensors|state|alert}   Pi ghi (kèm ts = giờ máy chủ), web nghe
+//   cmd/{homeId}/{room}                          web ghi lệnh, Pi chuyển xuống ESP32
+// Cài đặt nhà (ngưỡng, email, hẹn giờ) nằm ở Firestore settings/{homeId}, Pi đọc trực tiếp.
 // Chưa cấu hình Realtime Database hoặc VITE_REALTIME=mock → dùng MockClient (giả lập).
 import { onValue, ref, serverTimestamp, set } from 'firebase/database'
 import { rtdb } from './firebase'
@@ -28,13 +28,13 @@ function createFirebaseClient(homeId) {
   const listeners = new Set()
   const since = Date.now()
   const offs = ROOM_IDS.flatMap((room) =>
-    ['sensors', 'state', 'event', 'alert'].map((kind) =>
+    ['sensors', 'state', 'alert'].map((kind) =>
       onValue(
         ref(rtdb, `live/${homeId}/${room}/${kind}`),
         (snap) => {
           const payload = snap.val()
           if (!payload) return
-          if ((kind === 'event' || kind === 'alert') && payload.ts < since) return // bản tin cũ đã xử lý lúc trước
+          if (kind === 'alert' && payload.ts < since) return // bản tin cũ đã xử lý lúc trước
           listeners.forEach((fn) => fn(topic(homeId, room, kind), payload))
         },
         (e) => console.error(`Không đọc được live/${homeId}/${room}/${kind}`, e),
@@ -103,15 +103,6 @@ export function disconnect() {
 export function sendCommand(room, payload) {
   if (!client) return
   client.publish(topic(currentHomeId, room, 'cmd'), payload)
-}
-
-// Cài đặt nhà đang lưu ở trình duyệt (store/db.js) → chép lên để Pi dùng (ngưỡng gas, thời gian tự tắt, email)
-// shortcut: máy nào lưu sau thì thắng, hết khi chuyển cài đặt sang Firestore
-export function syncSettings(homeId, { gasThreshold, offDelayMin, alertEmails }) {
-  if (USE_SIMULATOR || !homeId) return
-  set(ref(rtdb, `settings/${homeId}`), { gasThreshold, offDelayMin, alertEmails }).catch((e) =>
-    console.error('Không đồng bộ được cài đặt nhà', e),
-  )
 }
 
 // Chỉ dành cho giai đoạn giả lập

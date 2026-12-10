@@ -2,10 +2,10 @@
 // Firestore:
 //   users/{uid}  {fullName, email, role: 'admin'|'user', homeId, status: 'active'|'locked', createdAt}
 //   homes/{id}   {name, address, createdAt, hasHardware?}
-//   alerts/{id}  cảnh báo gas (xem store/db.js) – đổ vào useDb.alerts
+//   alerts/{id}, settings/{homeId}, homes/{homeId}/logs – xem store/db.js, đổ vào useDb
 import { create } from 'zustand'
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from 'firebase/auth'
-import { collection, doc, getDoc, onSnapshot, query, setDoc, where } from 'firebase/firestore'
+import { collection, doc, getDoc, limit, onSnapshot, orderBy, query, setDoc, where } from 'firebase/firestore'
 import { auth, BOOTSTRAP_ADMIN_UID, db, errorMessage, withTimeout } from '../services/firebase'
 import { useDb } from './db'
 
@@ -65,6 +65,8 @@ const onLoadError = (e) => {
 // Cảnh báo mới nhất lên đầu (sắp xếp ở máy để không cần tạo index Firestore)
 const setAlerts = (s) => useDb.setState({ alerts: s.docs.map(withId).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)) })
 const onAlertsError = (e) => console.error('Firestore alerts:', e)
+const MAX_LOGS = 500
+const emptyDb = { alerts: [], settings: {}, settingsLoaded: false, logs: [] }
 
 function startDataSync(profile) {
   const set = useAuth.setState
@@ -77,7 +79,25 @@ function startDataSync(profile) {
     unsubs.push(onSnapshot(collection(db, 'users'), (s) => set({ users: s.docs.map(withId) })))
     unsubs.push(onSnapshot(collection(db, 'alerts'), setAlerts, onAlertsError))
   } else if (profile.homeId) {
-    unsubs.push(onSnapshot(query(collection(db, 'alerts'), where('homeId', '==', profile.homeId)), setAlerts, onAlertsError))
+    const homeId = profile.homeId
+    unsubs.push(onSnapshot(query(collection(db, 'alerts'), where('homeId', '==', homeId)), setAlerts, onAlertsError))
+    unsubs.push(
+      onSnapshot(
+        doc(db, 'settings', homeId),
+        (s) => useDb.setState({ settings: { [homeId]: s.data() ?? {} }, settingsLoaded: true }),
+        (e) => {
+          console.error('Firestore settings:', e)
+          useDb.setState({ settingsLoaded: true })
+        },
+      ),
+    )
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'homes', homeId, 'logs'), orderBy('at', 'desc'), limit(MAX_LOGS)),
+        (s) => useDb.setState({ logs: s.docs.map(withId) }),
+        (e) => console.error('Firestore logs:', e),
+      ),
+    )
     unsubs.push(
       onSnapshot(doc(db, 'homes', profile.homeId), (s) => set({ homes: s.exists() ? [withId(s)] : [], homesLoaded: true }), onLoadError),
     )
@@ -93,7 +113,7 @@ onAuthStateChanged(auth, (user) => {
   dataKey = null
   if (!user) {
     useAuth.setState({ ready: true, profile: null, homes: [], users: [], homesLoaded: false })
-    useDb.setState({ alerts: [] })
+    useDb.setState(emptyDb)
     return
   }
   // Theo dõi hồ sơ của chính mình: bị khoá / đổi quyền thì giao diện cập nhật ngay
@@ -112,7 +132,7 @@ onAuthStateChanged(auth, (user) => {
         unsubs = [unsubProfile]
         dataKey = key
         useAuth.setState({ homes: [], users: [], homesLoaded: false })
-        useDb.setState({ alerts: [] })
+        useDb.setState(emptyDb)
         if (profile) startDataSync(profile)
       }
       // Hồ sơ chưa có (admin gốc đang được tạo hồ sơ ở login) → chờ snapshot tiếp theo

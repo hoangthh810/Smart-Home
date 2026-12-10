@@ -15,7 +15,8 @@ export const useLive = create((set) => ({
 
   setConnected: (connected) => set({ connected }),
 
-  onSensors(room, sensors) {
+  // ts: giờ máy chủ lúc Pi nhận (dữ liệu thật) – dùng để biết node còn gửi không
+  onSensors(room, { ts, ...sensors }) {
     const t = new Date()
     const point = {
       t: t.getTime(),
@@ -23,7 +24,7 @@ export const useLive = create((set) => ({
       ...sensors,
     }
     set((s) => ({
-      rooms: { ...s.rooms, [room]: { ...s.rooms[room], sensors, updatedAt: t.toISOString() } },
+      rooms: { ...s.rooms, [room]: { ...s.rooms[room], sensors, updatedAt: new Date(ts ?? t).toISOString() } },
       history: { ...s.history, [room]: [...s.history[room], point].slice(-HISTORY_POINTS) },
     }))
   },

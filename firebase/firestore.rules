@@ -23,6 +23,9 @@ service cloud.firestore {
     function isAdmin() {
       return isRootAdmin() || (isActive() && myProfile().role == 'admin');
     }
+    function isMember(homeId) {
+      return isActive() && myProfile().homeId == homeId;
+    }
 
     // Hồ sơ tài khoản
     match /users/{uid} {
@@ -40,15 +43,28 @@ service cloud.firestore {
 
     // Nhà
     match /homes/{homeId} {
-      allow read: if isAdmin() || (isActive() && myProfile().homeId == homeId);
+      allow read: if isAdmin() || isMember(homeId);
       allow write: if isAdmin();
+
+      // Nhật ký: thành viên ghi thao tác của mình (Pi ghi thao tác hệ thống bằng Admin SDK); không sửa/xoá
+      match /logs/{logId} {
+        allow read: if isAdmin() || isMember(homeId);
+        allow create: if isMember(homeId) && request.resource.data.homeId == homeId;
+      }
+      // Lịch sử cảm biến: chỉ Pi ghi
+      match /history/{id} {
+        allow read: if isAdmin() || isMember(homeId);
+      }
+    }
+
+    // Cài đặt nhà (ngưỡng, email nhận cảnh báo, hẹn giờ) – thành viên sửa, admin chỉ xem
+    match /settings/{homeId} {
+      allow read: if isAdmin() || isMember(homeId);
+      allow write: if isMember(homeId);
     }
 
     // Cảnh báo gas – Pi tạo/cập nhật bằng Admin SDK (không qua luật này)
     match /alerts/{alertId} {
-      function isMember(homeId) {
-        return isActive() && myProfile().homeId == homeId;
-      }
       allow read: if isAdmin() || isMember(resource.data.homeId);
       // Web chỉ tự tạo cảnh báo khi chạy giả lập (không có Pi)
       allow create: if isAdmin() || isMember(request.resource.data.homeId);

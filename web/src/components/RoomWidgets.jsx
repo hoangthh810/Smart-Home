@@ -1,13 +1,10 @@
 import { useEffect, useState } from 'react'
 import { BellRing, Bot, Fan, Hand, Lightbulb, Wifi, WifiOff } from 'lucide-react'
-import { CONTROLLABLE_DEVICES, DEVICE_LABELS, ROOMS } from '../data/constants'
+import { CONTROLLABLE_DEVICES, DEVICE_LABELS, OFFLINE_AFTER_MS, ROOMS } from '../data/constants'
 import { useRoomControl } from '../hooks/useRoomControl'
 import { useLive } from '../store/live'
 import { timeAgo } from '../utils/format'
 import { Badge, Toggle } from './ui'
-
-// Node gửi cảm biến ~2 giây/lần; quá 20 giây không có số liệu mới = mất kết nối (node mất điện/WiFi hoặc Pi tắt)
-const OFFLINE_AFTER_MS = 20000
 
 export function NodeStatus({ roomId }) {
   const updatedAt = useLive((s) => s.rooms[roomId].updatedAt)

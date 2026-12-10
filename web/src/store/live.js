@@ -1,5 +1,6 @@
 // Trạng thái thời gian thực (không lưu lại): dữ liệu cảm biến, thiết bị, thông báo nhanh
 import { create } from 'zustand'
+import { OFFLINE_AFTER_MS } from '../data/constants'
 
 const HISTORY_POINTS = 90
 let toastId = 0
@@ -18,6 +19,11 @@ export const useLive = create((set) => ({
   // ts: giờ máy chủ lúc Pi nhận (dữ liệu thật) – dùng để biết node còn gửi không
   onSensors(room, { ts, ...sensors }) {
     const t = new Date()
+    // Số liệu cũ còn lưu trên Firebase (node đã tắt) → chỉ nhớ thời điểm, không hiện số đo / không vẽ vào biểu đồ
+    if (ts && t - ts > OFFLINE_AFTER_MS) {
+      set((s) => ({ rooms: { ...s.rooms, [room]: { ...s.rooms[room], sensors: {}, updatedAt: new Date(ts).toISOString() } } }))
+      return
+    }
     const point = {
       t: t.getTime(),
       time: t.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),

@@ -1,7 +1,9 @@
 # Gateway trên Raspberry Pi: cầu nối MQTT (ESP32) <-> Firebase (web)
-#   ESP32 -> MQTT sensors/state -> Realtime Database live/{homeId}/{room}/...  (+ cảnh báo gas, nhật ký Auto, Gmail)
+#   ESP32 -> MQTT sensors/state -> Realtime Database live/{homeId}/{room}/...  (+ cảnh báo gas, Gmail)
 #   Web -> Realtime Database cmd/{homeId}/{room}      -> MQTT .../cmd
-#   Web -> Realtime Database settings/{homeId}        -> MQTT .../config (retained)
+#   Web -> Firestore settings/{homeId}                -> MQTT .../config (retained) + email nhận cảnh báo + hẹn giờ
+#   Nhật ký hệ thống (Auto, nút trên node, gas, hẹn giờ, mất kết nối) -> Firestore homes/{homeId}/logs
+#   Lịch sử cảm biến (mỗi 10 phút: TB nhiệt độ, độ ẩm, gas cao nhất) -> Firestore homes/{homeId}/history
 #   Firestore users -> Realtime Database members/{homeId}/{uid} (luật bảo mật dùng để chỉ cho thành viên xem nhà mình)
 #   Gas: tạo/kết thúc cảnh báo ở Firestore alerts/{id} + gửi Gmail; admin bấm "Nhắc nhở" (thêm reminders) → gửi lại Gmail
 # Cấu hình bằng biến môi trường – xem .env.example
@@ -10,14 +12,16 @@ import logging
 import os
 import smtplib
 import threading
+import time
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from email.message import EmailMessage
 
 import firebase_admin
 import paho.mqtt.client as mqtt
 from firebase_admin import credentials, db, firestore
 
-from logic import ROOM_NAMES, ROOMS, Room, clean_cmd, clean_emails, new_reminder, node_config
+from logic import DEVICE_LABELS, ROOM_NAMES, ROOMS, Room, clean_cmd, clean_emails, due_schedules, new_reminder, node_config
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
 log = logging.getLogger('gateway')
@@ -27,7 +31,7 @@ firebase_admin.initialize_app(credentials.Certificate(env['FIREBASE_CREDENTIALS'
 fs = firestore.client()
 
 rooms = {}     # (homeId, room) -> Room
-settings = {}  # homeId -> cài đặt nhà (web ghi lên)
+settings = {}  # homeId -> cài đặt nhà (Firestore settings/{homeId}, web ghi)
 SERVER_TS = {'.sv': 'timestamp'}
 reminders_seen = {}  # alertId -> số lần nhắc đã gửi email
 
@@ -39,6 +43,14 @@ def live(home, room, kind):
 def now_iso():
     # Cùng dạng với new Date().toISOString() bên web
     return datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+
+
+def write_log(home, room, actor, action):
+    try:
+        fs.collection('homes').document(home).collection('logs').add(
+            {'homeId': home, 'room': room, 'actor': actor, 'action': action, 'at': now_iso()})
+    except Exception:
+        log.exception('Lỗi ghi nhật ký')
 
 
 def open_alert(home, room):
@@ -87,11 +99,14 @@ def on_message(client, _userdata, msg):
             alert, event = r.on_state(payload, threshold)
             live(home, room, 'state').set({**payload, 'ts': SERVER_TS})
             if event:
-                live(home, room, 'event').set({**event, 'ts': SERVER_TS})
+                write_log(home, room, event['actor'], event['action'])
             if alert:
                 log.warning('Gas %s %s/%s: %s', alert['event'], home, room, alert)
                 live(home, room, 'alert').set({**alert, 'ts': SERVER_TS})
                 save_alert(home, room, alert)
+                write_log(home, room, 'Hệ thống', f"Phát hiện khí gas (chỉ số {alert['value']}) – bật còi báo"
+                          if alert['event'] == 'start' else
+                          f'Nồng độ gas {ROOM_NAMES[room].lower()} đã về mức an toàn – tắt còi')
     except Exception:
         log.exception('Lỗi ghi Firebase (%s)', msg.topic)
 
@@ -183,15 +198,77 @@ def on_cmd(event):
     payload = clean_cmd(event.data)
     if payload:
         log.info('Lệnh %s: %s', event.path, payload)
+        rooms.setdefault((parts[0], parts[1]), Room()).on_cmd()
         mq.publish(f'smarthome/{parts[0]}/{parts[1]}/cmd', json.dumps(payload), qos=1)
 
 
-def on_settings(event):
-    homes = (event.data or {}) if event.path == '/' else {event.path.strip('/').split('/')[0]: None}
-    for home in homes:
-        settings[home] = db.reference(f'settings/{home}').get() or {}
-        log.info('Cài đặt nhà %s: %s', home, node_config(settings[home]))
-        publish_config(home)
+def on_settings(docs, _changes, _read_time):
+    for d in docs:
+        new = d.to_dict() or {}
+        changed = d.id not in settings or node_config(settings[d.id]) != node_config(new)
+        settings[d.id] = new
+        if changed:
+            log.info('Cài đặt nhà %s: %s', d.id, node_config(new))
+            publish_config(d.id)
+
+
+# ---------- Việc định kỳ: mất kết nối node, lịch sử cảm biến, hẹn giờ ----------
+TZ = ZoneInfo('Asia/Ho_Chi_Minh')
+TICK_S = 15
+HISTORY_EVERY_S = 600
+
+
+def run_schedule(home, s):
+    room, device, value = s['room'], s['device'], s['value']
+    r = rooms.setdefault((home, room), Room())
+    if r.state and r.state.get('alarm'):
+        write_log(home, room, 'Hẹn giờ', f"Bỏ qua: {'bật' if value else 'tắt'} {DEVICE_LABELS[device]} (đang báo gas)")
+        return
+    r.on_cmd()
+    t = f'smarthome/{home}/{room}/cmd'
+    mq.publish(t, json.dumps({'mode': 'manual'}), qos=1)  # node chỉ nhận lệnh bật/tắt khi ở Thủ công
+    mq.publish(t, json.dumps({'device': device, 'value': value}), qos=1)
+    write_log(home, room, 'Hẹn giờ', f"Chuyển sang Thủ công, {'Bật' if value else 'Tắt'} {DEVICE_LABELS[device]}")
+
+
+def save_history():
+    by_home = {}
+    for (home, room), r in list(rooms.items()):
+        h = r.take_history()
+        if h:
+            by_home.setdefault(home, {})[room] = h
+    for home, data in by_home.items():
+        try:
+            fs.collection('homes').document(home).collection('history').document(str(int(time.time()))).set(
+                {'at': now_iso(), **data})
+        except Exception:
+            log.exception('Lỗi ghi lịch sử cảm biến')
+
+
+def periodic():
+    fired, last_history = set(), time.monotonic()
+    while True:
+        time.sleep(TICK_S)
+        try:
+            for (home, room), r in list(rooms.items()):
+                status = r.check_online()
+                if status:
+                    log.warning('Node %s/%s: %s', home, room, status)
+                    write_log(home, room, 'Hệ thống', 'Node mất kết nối' if status == 'offline' else 'Node đã kết nối lại')
+            if time.monotonic() - last_history >= HISTORY_EVERY_S:
+                last_history = time.monotonic()
+                save_history()
+            stamp = datetime.now(TZ).strftime('%Y-%m-%d %H:%M')
+            fired = {k for k in fired if k[0] == stamp}  # mỗi hẹn giờ chạy 1 lần trong phút đến giờ
+            for home, st in list(settings.items()):
+                for s in due_schedules(st, stamp[-5:]):
+                    key = (stamp, home, s.get('id'))
+                    if key not in fired:
+                        fired.add(key)
+                        log.info('Hẹn giờ %s: %s', home, s)
+                        run_schedule(home, s)
+        except Exception:
+            log.exception('Lỗi việc định kỳ')
 
 
 def on_users(docs, _changes, _read_time):
@@ -226,7 +303,8 @@ mq.on_message = on_message
 if __name__ == '__main__':
     mq.connect(env.get('MQTT_HOST', 'localhost'), int(env.get('MQTT_PORT', 1883)))
     mq.loop_start()
-    db.reference('settings').listen(on_settings)
+    fs.collection('settings').on_snapshot(on_settings)
+    threading.Thread(target=periodic, daemon=True).start()
     db.reference('cmd').listen(on_cmd)
     fs.collection('users').on_snapshot(on_users)
     fs.collection('alerts').on_snapshot(on_alerts)

@@ -4,12 +4,15 @@ Cầu nối giữa các ESP32 (MQTT trong LAN) và web (Firebase):
 
 ```
 ESP32 ──MQTT──> Mosquitto (Pi) ──> main.py ──> Realtime Database live/...      ──> Web
-ESP32 <──MQTT── Mosquitto (Pi) <── main.py <── Realtime Database cmd/, settings/ <── Web
-                                    └─ gas: tạo cảnh báo Firestore alerts/ + gửi Gmail
+ESP32 <──MQTT── Mosquitto (Pi) <── main.py <── Realtime Database cmd/            <── Web
+                                    │      <── Firestore settings/ (ngưỡng, email, hẹn giờ) <── Web
+                                    ├─ gas: tạo cảnh báo Firestore alerts/ + gửi Gmail
+                                    ├─ nhật ký (Auto, nút trên node, gas, hẹn giờ, mất kết nối) → Firestore homes/{id}/logs
+                                    └─ mỗi 10 phút: số liệu cảm biến → Firestore homes/{id}/history
 Admin bấm "Nhắc nhở" (web ghi reminders vào alerts/) ──> main.py gửi lại Gmail
 ```
 
-- `main.py`: chương trình chính. `logic.py`: logic thuần (cảnh báo gas, nhật ký Auto, kiểm tra lệnh). Test: `python test_logic.py`.
+- `main.py`: chương trình chính. `logic.py`: logic thuần (cảnh báo gas, nhật ký Auto/nút, mất kết nối, lịch sử, hẹn giờ, kiểm tra lệnh). Test: `python test_logic.py`.
 - Auto (PIR) và báo gas chạy **trên ESP32**. Pi chỉ chuyển dữ liệu, sinh cảnh báo/nhật ký và gửi email.
 - Topic MQTT: xem bảng trong `CLAUDE.md`.
 

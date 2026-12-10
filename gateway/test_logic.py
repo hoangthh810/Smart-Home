@@ -1,5 +1,5 @@
 # Chạy: python test_logic.py (không cần cài thư viện)
-from logic import AUTO_ACTOR, Room, clean_cmd, clean_emails, new_reminder, node_config
+from logic import AUTO_ACTOR, BUTTON_ACTOR, Room, clean_cmd, clean_emails, due_schedules, new_reminder, node_config
 
 
 def state(alarm=False, mode='auto', light=False, fan=False):
@@ -31,9 +31,46 @@ def test_auto_event_only_in_auto_mode():
     r.on_state(state(), 400)
     _, event = r.on_state(state(light=True, fan=True), 400)
     assert event == {'actor': AUTO_ACTOR, 'action': 'Bật Đèn LED, Bật Quạt'}
+    r.on_cmd()
     r.on_state(state(mode='manual', light=True, fan=True), 400)
     _, event = r.on_state(state(mode='manual', light=False, fan=True), 400)
-    assert event is None  # thủ công: web đã ghi nhật ký
+    assert event is None  # vừa có lệnh từ web: web đã ghi nhật ký
+
+
+def test_button_event():
+    r = Room()
+    r.on_state(state(), 400, now=0)
+    # bấm nút Đèn khi đang Auto: node tự chuyển Thủ công rồi bật đèn
+    _, event = r.on_state(state(mode='manual', light=True), 400, now=100)
+    assert event == {'actor': BUTTON_ACTOR, 'action': 'Chuyển sang chế độ Thủ công, Bật Đèn LED'}
+    _, event = r.on_state(state(mode='manual', light=True, fan=True), 400, now=110)
+    assert event == {'actor': BUTTON_ACTOR, 'action': 'Bật Quạt'}
+    r.on_cmd(now=200)  # lệnh web → state đổi ngay sau đó không phải do nút
+    _, event = r.on_state(state(mode='manual', light=False, fan=True), 400, now=201)
+    assert event is None
+    _, event = r.on_state(state(mode='manual', light=False, fan=True), 400, now=300)
+    assert event is None  # gửi lại state định kỳ, không đổi gì
+
+
+def test_online_and_history():
+    r = Room()
+    assert r.check_online(now=0) is None  # chưa từng thấy node
+    r.on_sensors({'temperature': 30, 'humidity': 70, 'gas': 50}, now=0)
+    r.on_sensors({'temperature': 31, 'humidity': 71, 'gas': 900}, now=2)
+    assert r.check_online(now=5) is None  # lần đầu: chỉ ghi nhận
+    assert r.check_online(now=40) == 'offline'
+    assert r.check_online(now=50) is None
+    assert r.take_history() == {'temperature': 30.5, 'humidity': 70.5, 'gas': 900}
+    assert r.take_history() is None
+    r.on_sensors({'temperature': 30}, now=60)
+    assert r.check_online(now=61) == 'online'
+
+
+def test_due_schedules():
+    ok = {'id': 'a', 'room': 'living', 'device': 'fan', 'value': False, 'time': '23:00', 'enabled': True}
+    settings = {'schedules': [ok, {**ok, 'enabled': False}, {**ok, 'device': 'buzzer'}, {**ok, 'time': '22:00'}, 'x']}
+    assert due_schedules(settings, '23:00') == [ok]
+    assert due_schedules(None, '23:00') == []
 
 
 def test_clean_cmd():

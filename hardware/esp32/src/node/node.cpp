@@ -208,7 +208,8 @@ void keepWifi(unsigned long now) {
   if (lastWifiTry && cfg.ssid2.length()) wifiIdx = 1 - wifiIdx;
   lastWifiTry = now;
   const String &ssid = wifiIdx ? cfg.ssid2 : cfg.ssid1;
-  Serial.printf("WiFi: ket noi \"%s\"...\n", ssid.c_str());
+  // status lần trước: 1 = không thấy mạng, 4 = sai mật khẩu/bị từ chối, 6 = mất kết nối
+  Serial.printf("WiFi: ket noi \"%s\"... (truoc: status %d)\n", ssid.c_str(), WiFi.status());
   WiFi.disconnect();
   WiFi.begin(ssid.c_str(), (wifiIdx ? cfg.pass2 : cfg.pass1).c_str());
 }
@@ -217,6 +218,7 @@ void keepWifi(unsigned long now) {
 // Ở trang cài đặt có thể nhập thẳng IP thay cho tên
 IPAddress piIp;
 bool mdnsOk = false;
+void showMsg(const char *text);
 
 void keepConnected(unsigned long now) {
   if (mqtt.connected() || WiFi.status() != WL_CONNECTED) return;
@@ -237,6 +239,7 @@ void keepConnected(unsigned long now) {
   Serial.printf("MQTT: ket noi %s (%s) ... ", cfg.piHost.c_str(), piIp.toString().c_str());
   if (mqtt.connect(id.c_str(), MQTT_USER, cfg.mqttPass.c_str())) {
     Serial.println("OK");
+    showMsg("Da ket noi Pi");
     mqtt.subscribe(topic("cmd").c_str(), 1);
     mqtt.subscribe(topic("config").c_str(), 1);
     stateDirty = true;
@@ -398,9 +401,13 @@ void updateLcd(unsigned long now) {
 
     if (gasAlarm) snprintf(l2, sizeof l2, (now / 500) % 2 ? "!! CANH BAO GAS" : "G:%d KHOA DK", gas);
     else if (now < msgUntil) snprintf(l2, sizeof l2, "%s", msg);
+    // Chưa nối mạng: hiện rõ đang kết nối (trước đây hiện "MQ-2 nong" dễ tưởng đã kết nối xong)
+    else if (WiFi.status() != WL_CONNECTED) snprintf(l2, sizeof l2, "WiFi: dang noi..");
+    else if (!mqtt.connected()) snprintf(l2, sizeof l2, "Pi: dang noi...");
     else {
       const char *net = !mqtt.connected() ? "OFF" : autoMode ? "AUTO" : "MAN";
-      if (!HAS_GAS) snprintf(l2, sizeof l2, "%-11s %s", now < PIR_WARMUP_MS ? "PIR on dinh" : presence ? "Co nguoi" : "Khong nguoi", net);
+      // phòng khách giống bếp nhưng không có "G:xxxx"
+      if (!HAS_GAS) snprintf(l2, sizeof l2, "%c %s", presence ? 'P' : '-', net);
       else if (now < GAS_WARMUP_MS) snprintf(l2, sizeof l2, "MQ-2 nong %2lus", (GAS_WARMUP_MS - now) / 1000 + 1);
       else snprintf(l2, sizeof l2, "G:%-4d %c %s", gas, presence ? 'P' : '-', net);
     }
@@ -457,6 +464,7 @@ void setup() {
   base = String("smarthome/") + cfg.home + "/" + ROOM + "/";
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);  // keepWifi tự kết nối lại / đổi mạng
+  WiFi.setTxPower(WIFI_POWER_11dBm);  // giảm dòng đỉnh khi phát: nguồn USB yếu bị sụt áp (brownout) → reset
   mqtt.setCallback(onMqtt);
   mqtt.setBufferSize(512);
   mqtt.setSocketTimeout(3);  // Pi tắt thì không treo vòng lặp lâu (logic gas vẫn chạy)

@@ -7,15 +7,20 @@ import { ROOMS } from '../../data/constants'
 import { EmptyState, PageHeader, Tabs } from '../../components/ui'
 import { AlertStatus } from '../user/History'
 import { fmtDateTime, timeAgo } from '../../utils/format'
+import { errorMessage } from '../../services/firebase'
 
-// Nhắc nhở người dùng: gửi lại email + hiện lại popup trên web của user
+// Nhắc nhở người dùng: ghi lần nhắc lên Firestore → Pi gửi lại email, popup hiện lại trên web của user
 export function useRemind() {
   const admin = useCurrentUser()
   const remindAlert = useDb((s) => s.remindAlert)
   const pushToast = useLive((s) => s.pushToast)
-  return (alert) => {
-    remindAlert(alert.id, admin.fullName)
-    pushToast(`Đã gửi lại email nhắc nhở tới ${alert.emailsSentTo.join(', ') || 'thành viên trong nhà'} và hiển thị cảnh báo trên web của họ`, 'success')
+  return async (alert) => {
+    try {
+      await remindAlert(alert.id, admin.fullName)
+      pushToast('Đã nhắc nhở: cảnh báo hiện lại trên web của thành viên, Pi gửi lại email cho các địa chỉ nhận cảnh báo', 'success')
+    } catch (e) {
+      pushToast(`Không nhắc nhở được: ${errorMessage(e)}`, 'error')
+    }
   }
 }
 

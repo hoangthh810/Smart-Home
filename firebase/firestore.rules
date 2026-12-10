@@ -43,5 +43,21 @@ service cloud.firestore {
       allow read: if isAdmin() || (isActive() && myProfile().homeId == homeId);
       allow write: if isAdmin();
     }
+
+    // Cảnh báo gas – Pi tạo/cập nhật bằng Admin SDK (không qua luật này)
+    match /alerts/{alertId} {
+      function isMember(homeId) {
+        return isActive() && myProfile().homeId == homeId;
+      }
+      allow read: if isAdmin() || isMember(resource.data.homeId);
+      // Web chỉ tự tạo cảnh báo khi chạy giả lập (không có Pi)
+      allow create: if isAdmin() || isMember(request.resource.data.homeId);
+      // Admin: nhắc nhở (reminders). Thành viên: xác nhận "Tôi đã biết" (+ kết thúc cảnh báo khi giả lập)
+      allow update: if isAdmin()
+        || (isMember(resource.data.homeId)
+            && request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['acknowledgedAt', 'acknowledgedBy', 'resolvedAt', 'peakValue']));
+      allow delete: if isAdmin();
+    }
   }
 }

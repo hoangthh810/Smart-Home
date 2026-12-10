@@ -34,7 +34,7 @@ function createFirebaseClient(homeId) {
         (snap) => {
           const payload = snap.val()
           if (!payload) return
-          if (kind === 'event' && payload.ts < since) return // nhật ký cũ đã ghi lúc trước
+          if ((kind === 'event' || kind === 'alert') && payload.ts < since) return // bản tin cũ đã xử lý lúc trước
           listeners.forEach((fn) => fn(topic(homeId, room, kind), payload))
         },
         (e) => console.error(`Không đọc được live/${homeId}/${room}/${kind}`, e),

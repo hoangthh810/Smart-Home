@@ -1,10 +1,14 @@
-// Phần dữ liệu còn giả lập, lưu trong localStorage: cài đặt nhà, cảnh báo, nhật ký.
-// Nhà và tài khoản đã chuyển lên Firebase (store/auth.js); phần này sẽ chuyển dần sang Firestore.
+// Cài đặt nhà, nhật ký: còn lưu localStorage (sẽ chuyển sang Firestore).
+// Cảnh báo: Firestore alerts/{id} – Pi tạo khi có gas (chế độ giả lập thì web tạo), store/auth.js đổ danh sách vào `alerts`.
+//   {homeId, room, type, createdAt, resolvedAt, acknowledgedAt, acknowledgedBy, reminders: [{at, by}], emailsSentTo, peakValue, threshold}
+//   Admin thêm phần tử vào reminders = "Nhắc nhở" → Pi gửi lại email, popup hiện lại bên user.
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { useShallow } from 'zustand/react/shallow'
+import { addDoc, arrayUnion, collection, doc, updateDoc } from 'firebase/firestore'
 import { createSeed } from '../data/seed'
 import { DEFAULT_HOME_SETTINGS } from '../data/constants'
+import { db as firestore } from '../services/firebase'
 
 const uid = () => Math.random().toString(36).slice(2, 10)
 const nowIso = () => new Date().toISOString()
@@ -20,10 +24,10 @@ export const useDb = create(
         set((s) => ({ settings: { ...s.settings, [homeId]: { ...DEFAULT_HOME_SETTINGS, ...s.settings[homeId], ...patch } } }))
       },
 
-      // ---------- Cảnh báo ----------
+      // ---------- Cảnh báo (Firestore) ----------
+      alerts: [],
       addAlert(data) {
-        const alert = {
-          id: 'a_' + uid(),
+        return addDoc(collection(firestore, 'alerts'), {
           type: 'gas',
           createdAt: nowIso(),
           resolvedAt: null,
@@ -32,20 +36,16 @@ export const useDb = create(
           reminders: [],
           emailsSentTo: [],
           ...data,
-        }
-        set((s) => ({ alerts: [alert, ...s.alerts] }))
-        return alert
+        })
       },
       updateAlert(id, patch) {
-        set((s) => ({ alerts: s.alerts.map((a) => (a.id === id ? { ...a, ...patch } : a)) }))
+        return updateDoc(doc(firestore, 'alerts', id), patch)
       },
       acknowledgeAlert(id, byName) {
-        get().updateAlert(id, { acknowledgedAt: nowIso(), acknowledgedBy: byName })
+        return get().updateAlert(id, { acknowledgedAt: nowIso(), acknowledgedBy: byName })
       },
       remindAlert(id, byName) {
-        const alert = get().alerts.find((a) => a.id === id)
-        if (!alert) return
-        get().updateAlert(id, { reminders: [...alert.reminders, { at: nowIso(), by: byName }] })
+        return get().updateAlert(id, { reminders: arrayUnion({ at: nowIso(), by: byName }) })
       },
 
       // ---------- Nhật ký hoạt động ----------
@@ -57,7 +57,12 @@ export const useDb = create(
         set(createSeed())
       },
     }),
-    { name: 'smarthome-db', version: 2, migrate: () => createSeed() },
+    {
+      name: 'smarthome-db',
+      version: 3,
+      migrate: (s) => ({ settings: s?.settings ?? {}, logs: s?.logs ?? [] }),
+      partialize: (s) => ({ settings: s.settings, logs: s.logs }),
+    },
   ),
 )
 
@@ -65,7 +70,7 @@ export const useDb = create(
 export const settingsOf = (state, homeId) => ({ ...DEFAULT_HOME_SETTINGS, ...state.settings[homeId] })
 export const useHomeSettings = (homeId) => useDb(useShallow((s) => settingsOf(s, homeId)))
 
-// Đồng bộ giữa các tab (ví dụ: tab admin bấm "Nhắc nhở", tab user thấy ngay)
+// Đồng bộ cài đặt, nhật ký giữa các tab
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key === 'smarthome-db') useDb.persist.rehydrate()

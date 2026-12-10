@@ -36,8 +36,11 @@ Hệ thống nhà thông minh giám sát môi trường và trạng thái các p
 - **Auto**: PIR có người → bật đèn + quạt; không còn người sau X phút (người dùng cài) → tắt.
 - **"Có người"** = có chuyển động trong ~5 giây gần nhất: PIR tự giữ ~3 giây (núm Tx vặn nhỏ nhất) + node giữ thêm 2 giây (`PRESENCE_HOLD_MS`), tránh nhấp nháy khi PIR rớt LOW ngắn; đổi trạng thái là node gửi lên ngay.
 - **Manual**: người dùng bật/tắt đèn, quạt bằng nút trên web; PIR không điều khiển gì nhưng vẫn gửi lên để web hiển thị "Có người/Không có". Buzzer do hệ thống điều khiển.
-- **3 nút điều khiển tại chỗ** (thầy yêu cầu 02/12/2026, cả 2 node): ĐÈN = D19, QUẠT = D18, CHẾ ĐỘ = TX2 (GPIO17), `INPUT_PULLUP`; test `t15_nut_dieu_khien`. Bấm Đèn/Quạt = đảo trạng thái, **đang Tự động thì tự chuyển sang Thủ công**; đang báo gas thì khoá 2 nút này; nút Chế độ (bấm nhả) = Tự động ↔ Thủ công. **Giữ CHẾ ĐỘ 3 giây = cài ID node** (thầy yêu cầu 10/12/2026): ĐÈN tăng, QUẠT giảm (1–10, vòng), bấm CHẾ ĐỘ để lưu, 20 giây không bấm thì huỷ. Thao tác bằng nút chưa ghi vào nhật ký web.
+- **3 nút điều khiển tại chỗ** (thầy yêu cầu 02/12/2026, cả 2 node): ĐÈN = D19, QUẠT = D18, CHẾ ĐỘ = TX2 (GPIO17), `INPUT_PULLUP`; test `t15_nut_dieu_khien`. Bấm Đèn/Quạt = đảo trạng thái, **đang Tự động thì tự chuyển sang Thủ công**; đang báo gas thì khoá 2 nút này; nút Chế độ (bấm nhả) = Tự động ↔ Thủ công. **Giữ CHẾ ĐỘ 3 giây = cài ID node** (thầy yêu cầu 10/12/2026): ĐÈN tăng, QUẠT giảm (1–10, vòng), bấm CHẾ ĐỘ để lưu, 20 giây không bấm thì huỷ. Pi ghi nhật ký thao tác bằng nút (actor "Nút trên node": state đổi mà 5 giây trước không có lệnh từ web/hẹn giờ).
 - **Nút SET (D32) không điều khiển đèn/quạt**: mỗi lần bấm ID node tăng 1, quá 10 quay về 1 (tự lưu flash, LCD hiện ID + trạng thái mạng); **giữ SET 5 giây** = chế độ cài đặt: node phát WiFi `SmartHome-…`, máy tính/điện thoại vào `192.168.4.1` nhập WiFi (2 mạng), ID nhà, Pi (không làm app). Người dùng xem ID nhà ở Cài đặt nhà, admin ở Nhà & tài khoản. ID (1–10) hiện trên LCD và gửi lên web (`state.nodeId`), web hiện "Node #01" ở thẻ phòng.
+- **Mất kết nối node**: web hiện "Mất kết nối" khi quá 20 giây không có số liệu mới (theo `ts` Pi ghi); Pi ghi nhật ký khi node mất/có lại kết nối (30 giây).
+- **Hẹn giờ** (Cài đặt nhà, lặp hằng ngày, giờ Việt Nam): Pi đến giờ gửi `{mode: manual}` rồi `{device, value}`, ghi nhật ký "Hẹn giờ"; đang báo gas thì bỏ qua. Không chạy ở chế độ giả lập.
+- **Lịch sử cảm biến**: Pi ghi mỗi 10 phút (TB nhiệt độ, độ ẩm, gas cao nhất) vào `homes/{id}/history`; trang Lịch sử có biểu đồ 24 giờ/7 ngày và xuất CSV.
 - Ngưỡng nhiệt độ, độ ẩm **chỉ để hiển thị**, không ảnh hưởng Auto.
 - **Gas vượt ngưỡng**: buzzer kêu + popup cảnh báo trên web + gửi Gmail. Đèn/quạt **giữ nguyên trạng thái** và tạm khoá điều khiển (tránh tia lửa điện).
 - Giá trị `gas` = **chỉ số ADC của MQ-2 (0–4095), không phải ppm** (không hiệu chuẩn được ppm thật). Đo thực tế: không khí sạch ~0–50, xả gas bật lửa ~1000–2400; ngưỡng mặc định 400.
@@ -55,7 +58,7 @@ Hệ thống nhà thông minh giám sát môi trường và trạng thái các p
 - **Web** (`web/`): React 19 + Vite + TailwindCSS v4 + Recharts + zustand + react-router-dom + lucide-react. JavaScript (không TypeScript).
 - **Gateway** (`gateway/`): Python trên Pi 5 (paho-mqtt + firebase-admin + smtplib), Mosquitto. Hướng dẫn cài: `gateway/README.md`. Test logic: `python gateway/test_logic.py`.
 - **Firmware** (`hardware/esp32/`, PlatformIO): test linh kiện `src/test/`, firmware chính `src/node/node.cpp` dùng chung 2 phòng (env `node_phong_khach`; env `node_phong_bep` thêm `-D NODE_KITCHEN` = MQ-2 + còi; cấu hình `include/secrets.h` không commit).
-- **Dữ liệu**: Firebase JS SDK. **Đã chuyển**: đăng nhập (Auth, bằng email), `users/{uid}`, `homes/{id}` (Firestore) – `store/auth.js`; **cảnh báo** `alerts/{id}` (Firestore, Pi tạo + gửi Gmail, web giả lập thì web tạo; `store/auth.js` đồng bộ vào `useDb.alerts`). **Còn giả lập**: cài đặt, nhật ký (`store/db.js`, localStorage; cài đặt được chép lên RTDB `settings/` cho Pi). Dữ liệu cảm biến: Realtime Database qua Pi nếu có `VITE_FIREBASE_DATABASE_URL`, không thì giả lập (`services/simulator.js`).
+- **Dữ liệu**: Firebase JS SDK. **Đã chuyển**: đăng nhập (Auth, bằng email), `users/{uid}`, `homes/{id}` (Firestore) – `store/auth.js`; **cảnh báo** `alerts/{id}` (Firestore, Pi tạo + gửi Gmail, web giả lập thì web tạo; `store/auth.js` đồng bộ vào `useDb.alerts`). **cài đặt** `settings/{homeId}` (thành viên sửa, Pi đọc), **nhật ký** `homes/{id}/logs` (web ghi thao tác người dùng, Pi ghi thao tác hệ thống; giả lập thì web ghi hết), **lịch sử cảm biến** `homes/{id}/history` (Pi ghi). Dữ liệu cảm biến: Realtime Database qua Pi nếu có `VITE_FIREBASE_DATABASE_URL`, không thì giả lập (`services/simulator.js`).
 - Cấu hình trong `web/.env.local` (không commit, mẫu ở `.env.example`). Luật bảo mật Firestore: `firebase/firestore.rules` (dán vào Console → Firestore → Rules).
 
 ## Lệnh
@@ -73,7 +76,7 @@ npm run build   # luôn chạy để kiểm tra sau khi sửa code
 ```
 data/constants.js      Phòng, thiết bị, cài đặt mặc định
 data/seed.js           Dữ liệu mẫu
-store/db.js            Cài đặt nhà (useHomeSettings), nhật ký (localStorage); cảnh báo (Firestore)
+store/db.js            Cài đặt nhà (useHomeSettings), nhật ký, cảnh báo – Firestore (auth.js đồng bộ vào)
 store/auth.js          Firebase Auth + hồ sơ, danh sách nhà/tài khoản (onSnapshot); mỗi tab 1 phiên
 store/live.js          Trạng thái realtime + toast
 services/realtime.js   Lớp kết nối MQTT (hiện là MockClient)
@@ -97,11 +100,11 @@ components/landing/    BrandMark (logo), HeroEmblem, effects (hiệu ứng cuộ
 | `smarthome/{homeId}/{room}/sensors` | ESP32 → Web | `{temperature, humidity, gas (chỉ bếp), presence}` |
 | `smarthome/{homeId}/{room}/state` | ESP32 → Web | `{nodeId, mode, devices: {light, fan, buzzer}, alarm}` |
 | `smarthome/{homeId}/{room}/cmd` | Web → Pi/ESP32 | `{mode}` hoặc `{device, value}` |
-| `smarthome/{homeId}/{room}/event` | Pi → Web | `{actor, action}` |
+| `smarthome/{homeId}/{room}/event` | Giả lập → Web | `{actor, action}` (dữ liệu thật: Pi ghi thẳng nhật ký Firestore) |
 | `smarthome/{homeId}/{room}/alert` | Pi → Web | `{event: start\|end, type: 'gas', ...}` |
 | `smarthome/{homeId}/{room}/config` | Pi → ESP32 | `{gasThreshold, offDelaySec}` (retained) |
 
-Web ↔ Pi qua Realtime Database: `live/{homeId}/{room}/{sensors|state|event|alert}` (Pi ghi), `cmd/{homeId}/{room}` (web ghi), `settings/{homeId}` (web ghi), `members/{homeId}/{uid}` (Pi đồng bộ từ Firestore `users`, luật `firebase/database.rules.json` dựa vào đây). Auto + cảnh báo gas chạy **trên ESP32** (mất mạng vẫn an toàn); Pi sinh `alert`/`event` từ thay đổi `state`, ghi cảnh báo vào Firestore `alerts`, gửi Gmail; nghe `alerts` để gửi lại Gmail khi admin nhắc nhở.
+Web ↔ Pi qua Realtime Database: `live/{homeId}/{room}/{sensors|state|alert}` (Pi ghi, kèm `ts`), `cmd/{homeId}/{room}` (web ghi), `members/{homeId}/{uid}` (Pi đồng bộ từ Firestore `users`, luật `firebase/database.rules.json` dựa vào đây). Auto + cảnh báo gas chạy **trên ESP32** (mất mạng vẫn an toàn); Pi sinh `alert` + nhật ký từ thay đổi `state`, ghi cảnh báo vào Firestore `alerts`, gửi Gmail, đọc cài đặt từ Firestore `settings`; nghe `alerts` để gửi lại Gmail khi admin nhắc nhở.
 
 Khi đổi topic/payload phải cập nhật cả bảng này, `web/README.md`, `services/realtime.js`, `gateway/` và firmware `hardware/esp32/src/node/`.
 
@@ -126,7 +129,7 @@ Khi đổi topic/payload phải cập nhật cả bảng này, `web/README.md`, 
 - [x] Project Firebase `smart-home-9efb8`; đăng nhập + nhà + tài khoản trên Firebase, admin cấp tài khoản + gửi Gmail (EmailJS) (29/10/2026)
 - [x] Bỏ điện năng/EVN và ánh sáng khỏi web + firmware (19/11/2026)
 - [x] Cảnh báo gas lên Firestore, admin "Nhắc nhở" gửi lại Gmail qua Pi (code 10/12/2026, chưa chạy thật trên Pi)
-- [ ] Chuyển cài đặt, nhật ký sang Firestore
+- [x] Cài đặt, nhật ký, lịch sử cảm biến lên Firestore; trạng thái kết nối node, nhật ký nút trên node, hẹn giờ, xuất CSV, thống kê cảnh báo theo nhà (code 10/12/2026)
 - [ ] Gateway Python trên Pi 5: Mosquitto, cầu nối MQTT <-> Firebase, cảnh báo gas, gửi Gmail (chạy thật trên Pi 05/11/2026, chưa điền Gmail App Password); còn: tạo tài khoản (Admin SDK)
 - [ ] Firmware ESP32 theo topic ở trên: node phòng bếp chạy thật 05/11/2026 (WiFi → MQTT → Pi OK); node phòng khách code xong 19/11/2026, chưa chạy thật. "Công cụ giả lập" ở trang Phòng tự ẩn khi dùng dữ liệu thật
 

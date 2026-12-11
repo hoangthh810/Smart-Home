@@ -371,8 +371,11 @@ void handleButtons(unsigned long now) {
 
 // ---------- LCD ----------
 void lcdLine(int row, const char *text) {
+  static char shown[2][17];  // chữ đang hiện, giống thì không ghi lại (ghi liên tục làm LCD nháy)
   char buf[17];
   snprintf(buf, sizeof buf, "%-16s", text);  // đệm khoảng trắng để xoá chữ cũ
+  if (!strcmp(buf, shown[row])) return;
+  strcpy(shown[row], buf);
   lcd->setCursor(0, row);
   lcd->print(buf);
 }
